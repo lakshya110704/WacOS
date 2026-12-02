@@ -1,23 +1,37 @@
-:root { --font: "Segoe UI Variable Display", "Segoe UI", "Nirmala UI", "Yu Gothic UI", "Malgun Gothic", "Microsoft YaHei UI", system-ui, sans-serif; }
+/* Black, with a faint light breathing behind a thin, slowly changing greeting, like the Mac's first start. */
+:root { --font: "Segoe UI Variable Display", "Segoe UI Light", "Segoe UI", "Nirmala UI", "Yu Gothic UI", "Malgun Gothic", "Microsoft YaHei UI", system-ui, sans-serif; }
 html, body {
   margin: 0;
   height: 100vh;
   overflow: hidden;
-  background: radial-gradient(ellipse at 50% 55%, #1c1c2a, #050508 70%);
+  background: #000;
   color: #fff;
   user-select: none;
   cursor: none;
   font-family: var(--font);
-  transition: opacity 600ms ease;
+  transition: opacity 900ms ease;
 }
-body { display: grid; place-items: center; }
+body { display: grid; place-items: center; position: relative; }
+body::before {
+  content: "";
+  position: absolute;
+  width: 900px;
+  height: 500px;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(150, 160, 255, 0.16), transparent);
+  animation: breathe 6s ease-in-out infinite;
+}
 body.leaving { opacity: 0; }
 #hello {
-  font-size: 84px;
-  font-weight: 300;
-  letter-spacing: 0.02em;
+  position: relative;
+  font-size: 96px;
+  font-weight: 200;
+  letter-spacing: 0.03em;
+  text-shadow: 0 0 40px rgba(170, 180, 255, 0.35);
   opacity: 0;
-  transform: scale(0.97);
-  transition: opacity 600ms ease, transform 900ms ease-out;
+  filter: blur(14px);
+  transform: scale(0.96);
+  transition: opacity 800ms ease, filter 800ms ease, transform 1200ms ease-out;
 }
-#hello.in { opacity: 1; transform: none; }
+#hello.in { opacity: 1; filter: none; transform: none; transition-duration: 1100ms, 1100ms, 1600ms; }
+@keyframes breathe { 50% { transform: scale(1.18); opacity: 0.6; } }

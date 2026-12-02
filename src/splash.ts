@@ -7,8 +7,8 @@ const GREETINGS = [
   "Hello", "你好", "Bonjour", "नमस्ते", "こんにちは", "Hola", "안녕하세요", "Ciao",
   "مرحبا", "Hallo", "Привет", "Olá", "สวัสดี", "Γειά σου", "שלום",
 ];
-const STEP_MS = 850; // one greeting at a time, cross-faded
-const MIN_MS = 3500; // long enough to see a few, even when the shell is up quickly
+const STEP_MS = 2400; // one greeting at a time, slowly cross-faded
+const MIN_MS = 6500; // long enough to see a few, even when the shell is up quickly
 const MAX_MS = 20000; // never trap the screen if the shell fails to report in
 
 const start = Date.now();
@@ -20,14 +20,14 @@ function next() {
   setTimeout(() => {
     hello.textContent = GREETINGS[i++ % GREETINGS.length];
     hello.classList.add("in");
-  }, 250);
+  }, 800);
 }
 
 async function leave() {
   if (leaving) return;
   leaving = true;
   document.body.classList.add("leaving");
-  await new Promise((r) => setTimeout(r, 650));
+  await new Promise((r) => setTimeout(r, 950));
   if (inTauri) void invoke("splash_close");
 }
 
