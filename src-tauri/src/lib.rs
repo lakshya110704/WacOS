@@ -3,6 +3,7 @@ mod bar;
 mod commands;
 mod dock;
 mod files;
+mod macmode;
 mod settings;
 mod snap;
 mod web;
@@ -49,7 +50,7 @@ pub(crate) fn show(win: &WebviewWindow) {
     let _ = win.set_focus();
 }
 
-fn toggle(win: &WebviewWindow) {
+pub(crate) fn toggle(win: &WebviewWindow) {
     if win.is_visible().unwrap_or(false) {
         let _ = win.hide();
     } else {
@@ -140,6 +141,7 @@ pub fn run() {
             bar::start(app.handle());
             dock::start(app.handle().clone());
             dock::hide_taskbar(app.handle());
+            macmode::start(app.handle().clone());
             app.on_menu_event(|app, event| dock::menu_event(app, event.id().as_ref()));
             Ok(())
         })

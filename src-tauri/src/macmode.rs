@@ -1,0 +1,176 @@
+//! Mac-style shortcuts for keys that arrive from the Mac through Deskflow.
+//! Deskflow is set to send the Mac's Cmd key as Ctrl (modifierSuper=ctrl in its config), so Cmd+C, V, X, A and Z
+//! already work as copy, paste, cut, select all and undo. A low-level keyboard hook adds what Windows has no
+//! Ctrl shortcut for: Cmd+Space (launcher), Cmd+Shift+3 (full screenshot), 4 (region) and 5 (Snipping Tool).
+//! Only keys Deskflow injected are touched; the PC's own keyboard keeps its normal shortcuts (Alt+Space).
+//! Windows only.
+
+use std::sync::OnceLock;
+use tauri::AppHandle;
+
+static APP: OnceLock<AppHandle> = OnceLock::new();
+
+/// Start the hook thread. Call once from setup.
+pub fn start(app: AppHandle) {
+    let _ = APP.set(app);
+    #[cfg(windows)]
+    std::thread::spawn(imp::run);
+}
+
+#[cfg(windows)]
+mod imp {
+    use super::APP;
+    use std::{mem::size_of, sync::Mutex};
+    use tauri::Manager;
+    use windows::Win32::{
+        Foundation::{LPARAM, LRESULT, WPARAM},
+        UI::{
+            Input::KeyboardAndMouse::{
+                GetAsyncKeyState, SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYBD_EVENT_FLAGS,
+                KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, VIRTUAL_KEY, VK_CONTROL, VK_LCONTROL, VK_LSHIFT, VK_LWIN, VK_MENU, VK_RCONTROL,
+                VK_RSHIFT, VK_RWIN, VK_SHIFT,
+            },
+            WindowsAndMessaging::{
+                CallNextHookEx, GetMessageW, SetWindowsHookExW, KBDLLHOOKSTRUCT, MSG, WH_KEYBOARD_LL, WM_KEYDOWN,
+                WM_KEYUP, WM_SYSKEYDOWN, WM_SYSKEYUP,
+            },
+        },
+    };
+
+    /// Marks the keys this module sends itself, so the hook does not react to them again.
+    const MARK: usize = 0x5741_434F;
+    const LLKHF_INJECTED: u32 = 0x10;
+    const VK_SNAPSHOT: u16 = 0x2C;
+
+    /// Keys whose key-down we swallowed: their key-up is swallowed too.
+    static HELD: Mutex<Vec<u32>> = Mutex::new(Vec::new());
+
+    pub fn run() {
+        unsafe {
+            if SetWindowsHookExW(WH_KEYBOARD_LL, Some(hook), None, 0).is_err() {
+                eprintln!("WacOS: could not install the keyboard hook, Mac shortcuts are off");
+                return;
+            }
+            // A low-level hook only runs while its thread pumps messages.
+            let mut msg = MSG::default();
+            while GetMessageW(&mut msg, None, 0, 0).as_bool() {}
+        }
+    }
+
+    fn down(vk: VIRTUAL_KEY) -> bool {
+        unsafe { GetAsyncKeyState(vk.0 as i32) as u16 & 0x8000 != 0 }
+    }
+
+    unsafe extern "system" fn hook(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
+        if code >= 0 {
+            let k = unsafe { &*(l.0 as *const KBDLLHOOKSTRUCT) };
+            if k.flags.0 & LLKHF_INJECTED != 0 && k.dwExtraInfo != MARK {
+                let msg = w.0 as u32;
+                let mut held = HELD.lock().unwrap();
+                if matches!(msg, WM_KEYUP | WM_SYSKEYUP) {
+                    if let Some(i) = held.iter().position(|v| *v == k.vkCode) {
+                        held.remove(i);
+                        return LRESULT(1);
+                    }
+                } else if matches!(msg, WM_KEYDOWN | WM_SYSKEYDOWN) {
+                    if held.contains(&k.vkCode) {
+                        return LRESULT(1); // auto-repeat of a swallowed key
+                    }
+                    if let Some(action) = shortcut(k.vkCode) {
+                        held.push(k.vkCode);
+                        std::thread::spawn(move || run_action(action));
+                        return LRESULT(1);
+                    }
+                }
+            }
+        }
+        unsafe { CallNextHookEx(None, code, w, l) }
+    }
+
+    #[derive(Clone, Copy)]
+    enum Action {
+        Launcher,
+        Screenshot,
+        Region,
+        SnippingTool,
+    }
+
+    /// The shortcut this key press completes, if Ctrl (the Mac's Cmd) is held and nothing else.
+    fn shortcut(vk: u32) -> Option<Action> {
+        if !down(VK_CONTROL) || down(VK_MENU) || down(VK_LWIN) || down(VK_RWIN) {
+            return None;
+        }
+        match (vk, down(VK_SHIFT)) {
+            (0x20, false) => Some(Action::Launcher),
+            (0x33, true) => Some(Action::Screenshot),
+            (0x34, true) => Some(Action::Region),
+            (0x35, true) => Some(Action::SnippingTool),
+            _ => None,
+        }
+    }
+
+    fn key(vk: u16, up: bool) -> INPUT {
+        // The Windows keys and PrintScreen are "extended" keys; the shell ignores them without the flag and scan code.
+        let (scan, ext) = match vk {
+            0x5B | 0x5C => (0x5B + (vk - 0x5B), true),
+            VK_SNAPSHOT => (0x37, true),
+            _ => (0, false),
+        };
+        let mut flags = if up { KEYEVENTF_KEYUP.0 } else { 0 };
+        if ext {
+            flags |= KEYEVENTF_EXTENDEDKEY.0;
+        }
+        INPUT {
+            r#type: INPUT_KEYBOARD,
+            Anonymous: INPUT_0 {
+                ki: KEYBDINPUT {
+                    wVk: VIRTUAL_KEY(vk),
+                    wScan: scan,
+                    dwFlags: KEYBD_EVENT_FLAGS(flags),
+                    time: 0,
+                    dwExtraInfo: MARK,
+                },
+            },
+        }
+    }
+
+    fn send(keys: &[INPUT]) {
+        unsafe { SendInput(keys, size_of::<INPUT>() as i32) };
+    }
+
+    fn run_action(a: Action) {
+        match a {
+            Action::Launcher => {
+                if let Some(win) = APP.get().and_then(|app| app.get_webview_window("main")) {
+                    crate::toggle(&win);
+                }
+            }
+            Action::Screenshot | Action::Region => {
+                // Let go of Ctrl and Shift first, or Windows sees Ctrl+Shift+Win+...
+                send(&[key(VK_LCONTROL.0, true), key(VK_RCONTROL.0, true), key(VK_LSHIFT.0, true), key(VK_RSHIFT.0, true)]);
+                if matches!(a, Action::Screenshot) {
+                    // Win+PrintScreen saves the whole screen to Pictures\Screenshots.
+                    send(&[key(VK_LWIN.0, false), key(VK_SNAPSHOT, false), key(VK_SNAPSHOT, true), key(VK_LWIN.0, true)]);
+                } else {
+                    // Win+Shift+S: pick a region.
+                    send(&[
+                        key(VK_LWIN.0, false),
+                        key(VK_LSHIFT.0, false),
+                        key(0x53, false),
+                        key(0x53, true),
+                        key(VK_LSHIFT.0, true),
+                        key(VK_LWIN.0, true),
+                    ]);
+                }
+            }
+            Action::SnippingTool => {
+                use std::os::windows::process::CommandExt;
+                // Snipping Tool also records the screen.
+                let _ = std::process::Command::new("explorer.exe")
+                    .arg("shell:AppsFolder\\Microsoft.ScreenSketch_8wekyb3d8bbwe!App")
+                    .creation_flags(0x0800_0000)
+                    .spawn();
+            }
+        }
+    }
+}
