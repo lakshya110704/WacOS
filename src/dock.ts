@@ -28,6 +28,10 @@ function loadIcon(key: string) {
 
 /** Grows or shrinks the window and waits until the page has seen its new size and painted. */
 async function resizeWindow(on: boolean) {
+  // Let the page paint empty first: the webview shows its last frame at the corner of the resized window until the
+  // next one arrives, and that frame must not contain the dock.
+  dock.style.visibility = "hidden";
+  await new Promise((res) => requestAnimationFrame(() => requestAnimationFrame(res)));
   const resized = new Promise<void>((res) => {
     window.addEventListener("resize", () => res(), { once: true });
     setTimeout(res, 250); // the size may not change (nothing to wait for)
