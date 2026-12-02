@@ -15,6 +15,7 @@ body.browser { background: linear-gradient(120deg, #3a4a7a, #7a4a6a 60%, #2a2a3a
 #dock {
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: 14px;
   width: max-content;
   padding: 11px 14px 17px;
