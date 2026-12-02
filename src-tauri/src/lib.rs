@@ -1,0 +1,93 @@
+use tauri::{
+    menu::{Menu, MenuItem},
+    tray::TrayIconBuilder,
+    Manager, PhysicalPosition, WebviewWindow, WindowEvent,
+};
+use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
+
+/// Centre the launcher horizontally on the monitor under the cursor, about a fifth down from the top.
+fn place(win: &WebviewWindow) {
+    let monitor = win
+        .cursor_position()
+        .ok()
+        .and_then(|p| win.monitor_from_point(p.x, p.y).ok().flatten())
+        .or_else(|| win.primary_monitor().ok().flatten());
+    if let (Some(m), Ok(size)) = (monitor, win.outer_size()) {
+        let (pos, dim) = (m.position(), m.size());
+        let x = pos.x + (dim.width as i32 - size.width as i32) / 2;
+        let y = pos.y + (dim.height as f64 * 0.22) as i32;
+        let _ = win.set_position(PhysicalPosition::new(x, y));
+    }
+}
+
+fn show(win: &WebviewWindow) {
+    place(win);
+    let _ = win.show();
+    let _ = win.set_focus();
+}
+
+fn toggle(win: &WebviewWindow) {
+    if win.is_visible().unwrap_or(false) {
+        let _ = win.hide();
+    } else {
+        show(win);
+    }
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    tauri::Builder::default()
+        .plugin(
+            tauri_plugin_global_shortcut::Builder::new()
+                .with_handler(|app, _shortcut, event| {
+                    if event.state() == ShortcutState::Pressed {
+                        if let Some(win) = app.get_webview_window("main") {
+                            toggle(&win);
+                        }
+                    }
+                })
+                .build(),
+        )
+        .setup(|app| {
+            let win = app.get_webview_window("main").expect("main window missing");
+
+            // Frosted-glass backdrop (Windows 11). Failure only costs the blur, never the launcher.
+            #[cfg(windows)]
+            let _ = window_vibrancy::apply_acrylic(&win, Some((20, 20, 24, 110)));
+
+            // Close the launcher whenever it loses focus, like Spotlight.
+            let w = win.clone();
+            win.on_window_event(move |e| {
+                if let WindowEvent::Focused(false) = e {
+                    let _ = w.hide();
+                }
+            });
+
+            // Alt+Space. PowerToys Run uses it too, so a clash must not crash the app.
+            let shortcut = Shortcut::new(Some(Modifiers::ALT), Code::Space);
+            if let Err(e) = app.global_shortcut().register(shortcut) {
+                eprintln!("WacOS: could not register Alt+Space ({e}). Is PowerToys Run using it?");
+            }
+
+            // Tray icon: the only way to reach the app when the launcher is hidden.
+            let show_item = MenuItem::with_id(app, "show", "Show launcher", true, None::<&str>)?;
+            let quit_item = MenuItem::with_id(app, "quit", "Quit WacOS", true, None::<&str>)?;
+            let menu = Menu::with_items(app, &[&show_item, &quit_item])?;
+            TrayIconBuilder::new()
+                .icon(app.default_window_icon().expect("no app icon").clone())
+                .menu(&menu)
+                .on_menu_event(|app, event| match event.id.as_ref() {
+                    "show" => {
+                        if let Some(win) = app.get_webview_window("main") {
+                            show(&win);
+                        }
+                    }
+                    "quit" => app.exit(0),
+                    _ => {}
+                })
+                .build(app)?;
+            Ok(())
+        })
+        .run(tauri::generate_context!())
+        .expect("error while running WacOS");
+}

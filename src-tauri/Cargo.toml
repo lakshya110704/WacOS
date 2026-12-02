@@ -1,0 +1,28 @@
+[package]
+name = "wacos"
+version = "0.1.0"
+description = "A Spotlight-style launcher for Windows"
+authors = ["lakshya"]
+edition = "2024"
+
+[lib]
+# The `_lib` suffix is required on Windows so the lib name does not clash with the bin name.
+name = "wacos_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = ["tray-icon"] }
+tauri-plugin-global-shortcut = "2"
+
+[target.'cfg(windows)'.dependencies]
+window-vibrancy = "0.6"
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = 3
+panic = "abort"
+strip = true

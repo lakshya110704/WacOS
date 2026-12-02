@@ -1,0 +1,149 @@
+:root {
+  --text: #1d1d1f;
+  --muted: rgba(29, 29, 31, 0.55);
+  --tint: rgba(255, 255, 255, 0.45);
+  --hairline: rgba(0, 0, 0, 0.1);
+  --accent: #0a84ff;
+  --font: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --text: #f5f5f7;
+    --muted: rgba(245, 245, 247, 0.55);
+    --tint: rgba(30, 30, 34, 0.35);
+    --hairline: rgba(255, 255, 255, 0.12);
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  background: transparent;
+  font-family: var(--font);
+  color: var(--text);
+  overflow: hidden;
+  user-select: none;
+}
+
+#card {
+  width: 100vw;
+  background: var(--tint);
+}
+
+.search {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  height: 76px;
+  padding: 0 22px;
+}
+
+.glass {
+  width: 26px;
+  height: 26px;
+  flex: none;
+  fill: none;
+  stroke: var(--muted);
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+#q {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  font: inherit;
+  font-size: 24px;
+  font-weight: 300;
+  color: var(--text);
+  caret-color: var(--accent);
+  user-select: text;
+}
+
+#q::placeholder {
+  color: var(--muted);
+}
+
+#results {
+  list-style: none;
+  margin: 0;
+  padding: 0 10px 10px;
+  border-top: 1px solid var(--hairline);
+}
+
+#results:empty {
+  display: none;
+}
+
+#results li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 46px;
+  padding: 0 12px;
+  margin-top: 4px;
+  border-radius: 10px;
+  font-size: 15px;
+}
+
+#results li:first-child {
+  margin-top: 10px;
+}
+
+#results li.sel {
+  background: var(--accent);
+  color: #fff;
+}
+
+.icon {
+  width: 28px;
+  height: 28px;
+  flex: none;
+  border-radius: 7px;
+  display: grid;
+  place-items: center;
+  font-size: 14px;
+  font-weight: 600;
+  color: #fff;
+}
+
+.name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.kind {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+li.sel .kind {
+  color: rgba(255, 255, 255, 0.75);
+}
+
+/* Browser preview on the Mac only: stand-in wallpaper + CSS blur, since no native blur exists there. */
+body.browser {
+  min-height: 100vh;
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  padding-top: 18vh;
+  background: linear-gradient(135deg, #5b7cfa 0%, #b06ab3 55%, #f6a56b 100%);
+}
+
+body.browser #card {
+  width: 680px;
+  border-radius: 18px;
+  backdrop-filter: blur(28px) saturate(1.6);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35);
+}

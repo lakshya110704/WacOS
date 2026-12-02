@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>WacOS</title>
+  </head>
+  <body>
+    <main id="card">
+      <div class="search">
+        <svg class="glass" viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="10.5" cy="10.5" r="6.5" />
+          <path d="M15.5 15.5 21 21" />
+        </svg>
+        <input id="q" type="text" placeholder="WacOS Search" autocomplete="off" spellcheck="false" autofocus />
+      </div>
+      <ul id="results" role="listbox"></ul>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
