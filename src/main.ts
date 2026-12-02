@@ -1,8 +1,10 @@
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow, LogicalSize } from "@tauri-apps/api/window";
+import { calculate, formatResult } from "./calc.ts";
 import "./styles.css";
 
-type Item = { name: string; id: string; kind: string };
+// kind is the grey label on the right. Exactly one of id (app), path (file or folder) or copy (calculator) is set.
+type Item = { name: string; kind: string; id?: string; path?: string; folder?: boolean; copy?: string };
 
 // Only used in the Mac browser preview, where there is no Rust side to ask.
 const PREVIEW_ITEMS: Item[] = [
@@ -18,6 +20,12 @@ const PREVIEW_ITEMS: Item[] = [
   "Obsidian",
 ].map((name) => ({ name, id: name, kind: "Application" }));
 
+const PREVIEW_FILES: Item[] = [
+  { name: "Resume.pdf", path: "C:\\Users\\you\\Documents\\Resume.pdf", kind: "File" },
+  { name: "Projects", path: "C:\\Users\\you\\Projects", kind: "Folder", folder: true },
+  { name: "notes.md", path: "C:\\Users\\you\\Desktop\\notes.md", kind: "File" },
+];
+
 const MAX_ROWS = 7;
 const WIDTH = 680;
 const inTauri = "__TAURI_INTERNALS__" in window;
@@ -28,8 +36,11 @@ const list = document.querySelector<HTMLUListElement>("#results")!;
 const card = document.querySelector<HTMLElement>("#card")!;
 
 let items: Item[] = inTauri ? [] : PREVIEW_ITEMS;
+let fileHits: Item[] = [];
 let shown: Item[] = [];
 let sel = 0;
+let fileSeq = 0; // only the newest file search may update the list
+let fileTimer = 0;
 
 // Blob URL per app id; "" means the icon could not be fetched, so the letter tile stays.
 const icons = new Map<string, string>();
@@ -53,6 +64,48 @@ function search(query: string): Item[] {
     .map((x) => x.item);
 }
 
+/** Calculator row first, then apps, then files, at most MAX_ROWS in all. */
+function compose(query: string): Item[] {
+  const out: Item[] = [];
+  const v = calculate(query);
+  if (v !== null) out.push({ name: formatResult(v), kind: "Copy result", copy: String(parseFloat(v.toPrecision(12))) });
+  out.push(...search(query).slice(0, 5));
+  out.push(...fileHits);
+  return out.slice(0, MAX_ROWS);
+}
+
+/** Files come from the Windows Search index in Rust; wait for a pause in typing, then ask. */
+function queueFileSearch(query: string) {
+  window.clearTimeout(fileTimer);
+  const q = query.trim();
+  const seq = ++fileSeq;
+  if (q.length < 2) {
+    fileHits = [];
+    return;
+  }
+  fileTimer = window.setTimeout(async () => {
+    let hits: Item[];
+    if (inTauri) {
+      try {
+        const found = await invoke<{ name: string; path: string; folder: boolean }[]>("search_files", { query: q });
+        hits = found.map((f) => ({ name: f.name, path: f.path, folder: f.folder, kind: f.folder ? "Folder" : "File" }));
+      } catch (e) {
+        console.error("file search failed:", e);
+        hits = [];
+      }
+    } else {
+      hits = PREVIEW_FILES.filter((f) => f.name.toLowerCase().includes(q.toLowerCase()));
+    }
+    if (seq !== fileSeq) return; // a newer keystroke already replaced this search
+    fileHits = hits.slice(0, MAX_ROWS);
+    const keep = shown[sel];
+    shown = compose(input.value);
+    const at = keep ? shown.findIndex((x) => x.name === keep.name && x.kind === keep.kind) : -1;
+    sel = at >= 0 ? at : Math.min(sel, Math.max(shown.length - 1, 0));
+    render();
+  }, 150);
+}
+
 function hue(name: string): number {
   let h = 0;
   for (const c of name) h = (h * 31 + c.charCodeAt(0)) % 360;
@@ -60,19 +113,27 @@ function hue(name: string): number {
 }
 
 function ensureIcon(item: Item) {
-  if (!inTauri || icons.has(item.id) || pendingIcons.has(item.id)) return;
-  pendingIcons.add(item.id);
-  invoke<ArrayBuffer>("app_icon", { id: item.id })
-    .then((png) => icons.set(item.id, URL.createObjectURL(new Blob([png], { type: "image/png" }))))
-    .catch(() => icons.set(item.id, ""))
+  if (!inTauri || !item.id || icons.has(item.id) || pendingIcons.has(item.id)) return;
+  const id = item.id;
+  pendingIcons.add(id);
+  invoke<ArrayBuffer>("app_icon", { id })
+    .then((png) => icons.set(id, URL.createObjectURL(new Blob([png], { type: "image/png" }))))
+    .catch(() => icons.set(id, ""))
     .finally(() => {
-      pendingIcons.delete(item.id);
+      pendingIcons.delete(id);
       render();
     });
 }
 
 function iconFor(item: Item): HTMLElement {
-  const url = icons.get(item.id);
+  if (item.copy !== undefined || item.path !== undefined) {
+    const tile = document.createElement("span");
+    tile.className = "icon plain";
+    tile.dataset.kind = item.copy !== undefined ? "calc" : item.folder ? "folder" : "file";
+    tile.textContent = item.copy !== undefined ? "=" : item.folder ? "" : (item.name.split(".").pop() ?? "").slice(0, 4).toUpperCase();
+    return tile;
+  }
+  const url = item.id ? icons.get(item.id) : undefined;
   if (url) {
     const img = document.createElement("img");
     img.className = "icon";
@@ -121,7 +182,11 @@ function hide() {
 }
 
 function launch(item: Item) {
-  if (inTauri) {
+  if (item.copy !== undefined) {
+    navigator.clipboard.writeText(item.copy).catch((e) => console.error("copy failed:", e));
+  } else if (inTauri && item.path !== undefined) {
+    invoke("open_file", { path: item.path }).catch((e) => console.error("open failed:", e));
+  } else if (inTauri) {
     invoke("launch_app", { id: item.id }).catch((e) => console.error("launch failed:", e));
   } else {
     console.log("launch:", item.name);
@@ -135,7 +200,7 @@ async function loadApps() {
   try {
     const apps = await invoke<{ name: string; id: string }[]>("list_apps");
     items = apps.map((a) => ({ ...a, kind: "Application" }));
-    shown = search(input.value);
+    shown = compose(input.value);
     sel = 0;
     render();
   } catch (e) {
@@ -145,6 +210,9 @@ async function loadApps() {
 
 function reset() {
   input.value = "";
+  fileSeq++;
+  window.clearTimeout(fileTimer);
+  fileHits = [];
   shown = [];
   sel = 0;
   render();
@@ -152,9 +220,11 @@ function reset() {
 }
 
 input.addEventListener("input", () => {
-  shown = search(input.value);
+  fileHits = [];
+  shown = compose(input.value);
   sel = 0;
   render();
+  queueFileSearch(input.value);
 });
 
 window.addEventListener("keydown", (e) => {

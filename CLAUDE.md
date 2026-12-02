@@ -27,12 +27,16 @@ npm run tauri build  # installer (PC only)
 
 - `src-tauri/src/lib.rs`: window placement (monitor under the cursor, about 22% from the top), Alt+Space via `tauri-plugin-global-shortcut`, hide on focus loss, tray icon (Show, Quit), acrylic blur via `window-vibrancy` on Windows only.
 - `src-tauri/src/apps.rs`: app list, icons and launching. `list_apps` reads `Get-StartApps` through PowerShell (cached 5 minutes), `app_icon` asks the shell for the icon (`IShellItemImageFactory`) and returns PNG bytes, `launch_app` runs `explorer.exe shell:AppsFolder\<id>`. Icon and launch both refuse ids that are not in the list Rust itself built, because ids come from the webview.
-- `src/main.ts`: search, results list, keyboard handling, icon loading (one request per visible row, cached as blob URLs). The native window height follows the card height (ResizeObserver then `setSize`), otherwise the blur shows an empty tall rectangle. In a plain browser there is no Rust, so it shows `PREVIEW_ITEMS` instead.
+- `src-tauri/src/files.rs`: file search. `search_files` asks the Windows Search index (the Start menu's index, via ADODB from PowerShell, query text passed in an environment variable and stripped of wildcards) for up to 40 files and folders by name, newest first, then puts names that start with the query on top and returns 6. `open_file` runs `explorer.exe <path>` and only accepts paths a search returned. Only indexed folders are found, and tool folders (`AppData`, `node_modules`, `.git`, `.rustup`, `.cargo`, `.npm`, `target\debug`) are excluded in the query.
+- `src/calc.ts`: calculator parser (+ - * / ^, parentheses, x and the multiply and divide signs, postfix %, "15% of 80"), no `eval`. `scripts/calc-check.ts` is its self-check: `node scripts/calc-check.ts` (Node 22.6+).
+- `src/main.ts`: search, results list, keyboard handling, icon loading (one request per visible row, cached as blob URLs). The native window height follows the card height (ResizeObserver then `setSize`), otherwise the blur shows an empty tall rectangle. Rows are composed as calculator result, then apps (up to 5), then files, at most 7. File search waits 150 ms after typing and ignores answers that a newer keystroke has replaced. In a plain browser there is no Rust, so it shows `PREVIEW_ITEMS` and `PREVIEW_FILES` instead.
 - `src-tauri/capabilities/default.json`: window permissions the frontend needs. Add one here when the frontend calls a new window API. App commands in `apps.rs` need no entry.
-- Not done yet: file search, calculator, clipboard, commands.
+- Not done yet: clipboard history, commands, top bar and dock.
 
 ## Gotchas
 
+- File search only finds what the Windows Search index has. Folders outside the indexed locations return nothing until they are added in Windows Settings (Searching Windows).
+- Each file search starts a PowerShell, so results arrive a few hundred milliseconds after the pause in typing.
 - PowerToys Run also binds Alt+Space. If registration fails, the app logs it and keeps running without the hotkey (use the tray's Show launcher).
 - Acrylic can lag while the window is being dragged on some Windows 11 builds. The launcher is not draggable, so this should not matter; check on the PC.
 - The name overlaps an old unrelated GitHub project. Rename before any public release.

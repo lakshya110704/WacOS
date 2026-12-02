@@ -1,4 +1,5 @@
 mod apps;
+mod files;
 
 use tauri::{
     menu::{Menu, MenuItem},
@@ -40,10 +41,13 @@ fn toggle(win: &WebviewWindow) {
 pub fn run() {
     tauri::Builder::default()
         .manage(apps::Apps::default())
+        .manage(files::Files::default())
         .invoke_handler(tauri::generate_handler![
             apps::list_apps,
             apps::launch_app,
-            apps::app_icon
+            apps::app_icon,
+            files::search_files,
+            files::open_file
         ])
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()

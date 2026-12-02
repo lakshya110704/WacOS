@@ -114,6 +114,29 @@ body {
   color: #fff;
 }
 
+/* Calculator, file and folder rows have no app icon, so they get a flat tile. */
+.icon.plain {
+  font-size: 10px;
+  letter-spacing: 0.02em;
+}
+.icon.plain[data-kind="calc"] {
+  background: #30b455;
+  font-size: 18px;
+}
+.icon.plain[data-kind="file"] {
+  background: #8e8e93;
+}
+.icon.plain[data-kind="folder"] {
+  background: #3d9bf5;
+}
+.icon.plain[data-kind="folder"]::before {
+  content: "";
+  width: 14px;
+  height: 10px;
+  border-radius: 2px;
+  background: #fff;
+}
+
 img.icon {
   background: none;
   object-fit: contain;
