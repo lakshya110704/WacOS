@@ -1,10 +1,11 @@
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow, LogicalSize } from "@tauri-apps/api/window";
 import { calculate, formatResult } from "./calc.ts";
+import { convertCurrency, convertUnits, currencyCode, describe, parseConversion } from "./convert.ts";
 import "./styles.css";
 
 // kind is the grey label on the right. Exactly one of id (app), path (file or folder) or copy (calculator) is set.
-type Item = { name: string; kind: string; id?: string; path?: string; folder?: boolean; copy?: string };
+type Item = { name: string; kind: string; id?: string; path?: string; folder?: boolean; copy?: string; glyph?: string };
 
 // Only used in the Mac browser preview, where there is no Rust side to ask.
 const PREVIEW_ITEMS: Item[] = [
@@ -37,6 +38,8 @@ const card = document.querySelector<HTMLElement>("#card")!;
 
 let items: Item[] = inTauri ? [] : PREVIEW_ITEMS;
 let fileHits: Item[] = [];
+let convHit: Item[] = []; // zero or one unit or currency conversion row
+let convSeq = 0; // only the newest currency lookup may update the list
 let shown: Item[] = [];
 let sel = 0;
 let fileSeq = 0; // only the newest file search may update the list
@@ -69,6 +72,7 @@ function compose(query: string): Item[] {
   const out: Item[] = [];
   const v = calculate(query);
   if (v !== null) out.push({ name: formatResult(v), kind: "Copy result", copy: String(parseFloat(v.toPrecision(12))) });
+  out.push(...convHit);
   out.push(...search(query).slice(0, 5));
   out.push(...fileHits);
   return out.slice(0, MAX_ROWS);
@@ -98,12 +102,41 @@ function queueFileSearch(query: string) {
     }
     if (seq !== fileSeq) return; // a newer keystroke already replaced this search
     fileHits = hits.slice(0, MAX_ROWS);
-    const keep = shown[sel];
-    shown = compose(input.value);
-    const at = keep ? shown.findIndex((x) => x.name === keep.name && x.kind === keep.kind) : -1;
-    sel = at >= 0 ? at : Math.min(sel, Math.max(shown.length - 1, 0));
-    render();
+    refreshKeepingSelection();
   }, 150);
+}
+
+/** Late results (files, currency rates) must not move the row the user is already on. */
+function refreshKeepingSelection() {
+  const keep = shown[sel];
+  shown = compose(input.value);
+  const at = keep ? shown.findIndex((x) => x.name === keep.name && x.kind === keep.kind) : -1;
+  sel = at >= 0 ? at : Math.min(sel, Math.max(shown.length - 1, 0));
+  render();
+}
+
+function convItem(r: { value: number; label: string }): Item {
+  const d = describe(r);
+  return { name: d.name, kind: "Copy result", copy: d.copy, glyph: "\u21c4" };
+}
+
+/** Units answer at once; currency needs the rates, so its row appears when they arrive. */
+function queueConversion(query: string) {
+  const seq = ++convSeq;
+  convHit = [];
+  const c = parseConversion(query);
+  if (!c) return;
+  const u = convertUnits(c);
+  if (u) {
+    convHit = [convItem(u)];
+    return;
+  }
+  if (!currencyCode(c.from) || !currencyCode(c.to)) return;
+  void convertCurrency(c).then((r) => {
+    if (!r || seq !== convSeq) return;
+    convHit = [convItem(r)];
+    refreshKeepingSelection();
+  });
 }
 
 function hue(name: string): number {
@@ -130,7 +163,7 @@ function iconFor(item: Item): HTMLElement {
     const tile = document.createElement("span");
     tile.className = "icon plain";
     tile.dataset.kind = item.copy !== undefined ? "calc" : item.folder ? "folder" : "file";
-    tile.textContent = item.copy !== undefined ? "=" : item.folder ? "" : (item.name.split(".").pop() ?? "").slice(0, 4).toUpperCase();
+    tile.textContent = item.copy !== undefined ? (item.glyph ?? "=") : item.folder ? "" : (item.name.split(".").pop() ?? "").slice(0, 4).toUpperCase();
     return tile;
   }
   const url = item.id ? icons.get(item.id) : undefined;
@@ -211,8 +244,10 @@ async function loadApps() {
 function reset() {
   input.value = "";
   fileSeq++;
+  convSeq++;
   window.clearTimeout(fileTimer);
   fileHits = [];
+  convHit = [];
   shown = [];
   sel = 0;
   render();
@@ -221,6 +256,7 @@ function reset() {
 
 input.addEventListener("input", () => {
   fileHits = [];
+  queueConversion(input.value);
   shown = compose(input.value);
   sel = 0;
   render();
