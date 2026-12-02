@@ -127,6 +127,16 @@ body {
   background: #636366;
   font-size: 17px;
 }
+.icon.plain[data-kind="command"] {
+  background: #ff453a;
+}
+.icon.plain[data-kind="command"]::before {
+  content: "";
+  width: 12px;
+  height: 12px;
+  border: 2px solid #fff;
+  border-radius: 50%;
+}
 .icon.plain[data-kind="web"] {
   background: #0a84ff;
   font-size: 17px;

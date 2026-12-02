@@ -5,7 +5,7 @@ import { convertCurrency, convertUnits, currencyCode, describe, parseConversion 
 import "./styles.css";
 
 // kind is the grey label on the right. Exactly one of id (app), path (file or folder) or copy (calculator) is set.
-type Item = { name: string; kind: string; id?: string; path?: string; folder?: boolean; copy?: string; glyph?: string; uri?: string; keywords?: string; web?: string };
+type Item = { name: string; kind: string; id?: string; path?: string; folder?: boolean; copy?: string; glyph?: string; uri?: string; keywords?: string; web?: string; cmd?: string; danger?: boolean };
 
 // Only used in the Mac browser preview, where there is no Rust side to ask.
 const PREVIEW_ITEMS: Item[] = [
@@ -27,6 +27,14 @@ const PREVIEW_SETTINGS: Item[] = [
   { name: "Colors", keywords: "dark mode light mode accent", uri: "ms-settings:personalization-colors", kind: "Settings" },
 ];
 
+const PREVIEW_COMMANDS: Item[] = [
+  { name: "Sleep", keywords: "suspend standby", cmd: "sleep", kind: "Command" },
+  { name: "Lock Screen", keywords: "lock pc", cmd: "lock", kind: "Command" },
+  { name: "Restart", keywords: "reboot", cmd: "restart", danger: true, kind: "Command" },
+  { name: "Shut Down", keywords: "power off", cmd: "shutdown", danger: true, kind: "Command" },
+  { name: "Sign Out", keywords: "log out", cmd: "signout", danger: true, kind: "Command" },
+];
+
 const PREVIEW_FILES: Item[] = [
   { name: "Resume.pdf", path: "C:\\Users\\you\\Documents\\Resume.pdf", kind: "File" },
   { name: "Projects", path: "C:\\Users\\you\\Projects", kind: "Folder", folder: true },
@@ -44,6 +52,8 @@ const card = document.querySelector<HTMLElement>("#card")!;
 
 let items: Item[] = inTauri ? [] : PREVIEW_ITEMS;
 let settings: Item[] = inTauri ? [] : PREVIEW_SETTINGS;
+let commands: Item[] = inTauri ? [] : PREVIEW_COMMANDS;
+let armed: string | null = null; // a dangerous command waiting for its second Enter
 let fileHits: Item[] = [];
 let convHit: Item[] = []; // zero or one unit or currency conversion row
 let convSeq = 0; // only the newest currency lookup may update the list
@@ -82,6 +92,7 @@ function compose(query: string): Item[] {
   if (v !== null) out.push({ name: formatResult(v), kind: "Copy result", copy: String(parseFloat(v.toPrecision(12))) });
   out.push(...convHit);
   out.push(...search(query).slice(0, 4));
+  if (query.trim().length >= 2) out.push(...search(query, commands).slice(0, 2));
   out.push(...search(query, settings).slice(0, 2));
   out.push(...fileHits);
   const q = query.trim();
@@ -173,10 +184,10 @@ function ensureIcon(item: Item) {
 }
 
 function iconFor(item: Item): HTMLElement {
-  if (item.copy !== undefined || item.path !== undefined || item.uri !== undefined || item.web !== undefined) {
+  if (item.copy !== undefined || item.path !== undefined || item.uri !== undefined || item.web !== undefined || item.cmd !== undefined) {
     const tile = document.createElement("span");
     tile.className = "icon plain";
-    const kind = item.copy !== undefined ? "calc" : item.uri !== undefined ? "setting" : item.web !== undefined ? "web" : item.folder ? "folder" : "file";
+    const kind = item.copy !== undefined ? "calc" : item.cmd !== undefined ? "command" : item.uri !== undefined ? "setting" : item.web !== undefined ? "web" : item.folder ? "folder" : "file";
     tile.dataset.kind = kind;
     tile.textContent = item.glyph ?? (kind === "calc" ? "=" : kind === "file" ? (item.name.split(".").pop() ?? "").slice(0, 4).toUpperCase() : "");
     return tile;
@@ -198,6 +209,7 @@ function iconFor(item: Item): HTMLElement {
 }
 
 function render() {
+  if (armed && shown[sel]?.cmd !== armed) armed = null; // moving off the row cancels the confirmation
   list.replaceChildren(
     ...shown.map((item, i) => {
       const li = document.createElement("li");
@@ -206,11 +218,12 @@ function render() {
 
       const name = document.createElement("span");
       name.className = "name";
-      name.textContent = item.name;
+      const isArmed = item.cmd !== undefined && item.cmd === armed;
+      name.textContent = isArmed ? `${item.name}? Press Enter again` : item.name;
 
       const kind = document.createElement("span");
       kind.className = "kind";
-      kind.textContent = item.kind;
+      kind.textContent = isArmed ? "Confirm" : item.kind;
 
       li.append(iconFor(item), name, kind);
       li.addEventListener("mousemove", () => {
@@ -232,6 +245,15 @@ function hide() {
 function launch(item: Item) {
   if (item.copy !== undefined) {
     navigator.clipboard.writeText(item.copy).catch((e) => console.error("copy failed:", e));
+  } else if (item.cmd !== undefined) {
+    if (item.danger && armed !== item.cmd) {
+      armed = item.cmd; // first Enter only asks
+      render();
+      return;
+    }
+    armed = null;
+    if (inTauri) invoke("run_command", { id: item.cmd }).catch((e) => console.error("command failed:", e));
+    else console.log("command:", item.cmd);
   } else if (inTauri && item.web !== undefined) {
     invoke("web_search", { query: item.web }).catch((e) => console.error("web search failed:", e));
   } else if (inTauri && item.uri !== undefined) {
@@ -256,6 +278,10 @@ async function loadApps() {
       const list = await invoke<{ name: string; keywords: string; uri: string }[]>("list_settings");
       settings = list.map((x) => ({ ...x, kind: "Settings", glyph: "\u2699" }));
     }
+    if (!commands.length) {
+      const list = await invoke<{ id: string; name: string; keywords: string; danger: boolean }[]>("list_commands");
+      commands = list.map((x) => ({ name: x.name, keywords: x.keywords, cmd: x.id, danger: x.danger, kind: "Command" }));
+    }
     shown = compose(input.value);
     sel = 0;
     render();
@@ -268,6 +294,7 @@ function reset() {
   input.value = "";
   fileSeq++;
   convSeq++;
+  armed = null;
   window.clearTimeout(fileTimer);
   fileHits = [];
   convHit = [];

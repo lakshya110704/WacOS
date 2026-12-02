@@ -24,6 +24,35 @@
         "skipTaskbar": true,
         "resizable": false,
         "visible": false
+      },
+      {
+        "label": "bar",
+        "title": "WacOS Bar",
+        "url": "bar.html",
+        "width": 1920,
+        "height": 28,
+        "decorations": false,
+        "transparent": true,
+        "shadow": false,
+        "alwaysOnTop": true,
+        "skipTaskbar": true,
+        "resizable": false,
+        "focus": false,
+        "visible": false
+      },
+      {
+        "label": "menu",
+        "title": "WacOS Menu",
+        "url": "menu.html",
+        "width": 250,
+        "height": 200,
+        "decorations": false,
+        "transparent": true,
+        "shadow": true,
+        "alwaysOnTop": true,
+        "skipTaskbar": true,
+        "resizable": false,
+        "visible": false
       }
     ],
     "security": {

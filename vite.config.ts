@@ -10,6 +10,8 @@ export default defineConfig(() => ({
   //
   // 1. prevent Vite from obscuring rust errors
   clearScreen: false,
+  // The launcher (index.html) and the top bar (bar.html) are separate pages in separate windows.
+  build: { rollupOptions: { input: { main: "index.html", bar: "bar.html", menu: "menu.html" } } },
   // 2. tauri expects a fixed port, fail if that port is not available
   server: {
     port: 1420,

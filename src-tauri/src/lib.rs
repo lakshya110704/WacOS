@@ -1,4 +1,6 @@
 mod apps;
+mod bar;
+mod commands;
 mod files;
 mod settings;
 mod web;
@@ -25,7 +27,7 @@ fn place(win: &WebviewWindow) {
     }
 }
 
-fn show(win: &WebviewWindow) {
+pub(crate) fn show(win: &WebviewWindow) {
     place(win);
     let _ = win.show();
     let _ = win.set_focus();
@@ -44,12 +46,19 @@ pub fn run() {
     tauri::Builder::default()
         .manage(apps::Apps::default())
         .manage(files::Files::default())
+        .manage(bar::BarState::default())
         .invoke_handler(tauri::generate_handler![
             apps::list_apps,
             apps::launch_app,
             apps::app_icon,
             files::search_files,
             files::open_file,
+            commands::list_commands,
+            commands::run_command,
+            bar::get_status,
+            bar::show_launcher,
+                        bar::show_menu,
+            bar::menu_action,
             settings::list_settings,
             settings::open_setting,
             web::web_search
@@ -103,8 +112,16 @@ pub fn run() {
                     _ => {}
                 })
                 .build(app)?;
+
+            bar::start(app.handle());
             Ok(())
         })
-        .run(tauri::generate_context!())
-        .expect("error while running WacOS");
+        .build(tauri::generate_context!())
+        .expect("error while building WacOS")
+        .run(|app, event| {
+            // Give the top bar's reserved screen space back, or windows stay pushed down.
+            if let tauri::RunEvent::Exit = event {
+                bar::undock(app);
+            }
+        });
 }

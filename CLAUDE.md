@@ -34,7 +34,9 @@ npm run tauri build  # installer (PC only)
 - `src/convert.ts`: unit and currency conversion for "5 km in miles", "72 f to c", "100 usd in inr". Units (length, mass, volume, speed, time, temperature) are a local table. Currency fetches ECB reference rates from `api.frankfurter.dev` (no key, only currency codes are sent), cached for an hour, no retry for a minute after a failure. `scripts/convert-check.ts` checks units and parsing: `node scripts/convert-check.ts`.
 - `src/main.ts`: search, results list, keyboard handling, icon loading (one request per visible row, cached as blob URLs). The native window height follows the card height (ResizeObserver then `setSize`), otherwise the blur shows an empty tall rectangle. Rows are composed as calculator result, conversion row, apps (up to 4), settings (up to 2), files, with a "Search the web" row always last, at most 7. File search waits 150 ms after typing and ignores answers that a newer keystroke has replaced. In a plain browser there is no Rust, so it shows `PREVIEW_ITEMS`, `PREVIEW_SETTINGS` and `PREVIEW_FILES` instead.
 - `src-tauri/capabilities/default.json`: window permissions the frontend needs. Add one here when the frontend calls a new window API. App commands in `apps.rs` need no entry.
-- Not done yet: system commands (sleep, lock), top bar and dock. Clipboard history was dropped on purpose (not wanted).
+- `src-tauri/src/commands.rs`: fixed table of system commands (sleep, lock, restart, shut down, sign out). `list_commands` feeds the search box (shown from 2 typed characters); `run_command` takes only an id from the table. Restart, shut down and sign out never use `/f`, and the UI asks for a second Enter first.
+- `src-tauri/src/bar.rs`: the macOS-style top bar (window `bar`, page `bar.html`, `src/bar.ts`). Docked as an appbar (ABE_TOP) so maximised windows stop below it. Shows the front app name (300 ms poll, file description of the exe), Bluetooth, battery, Wi-Fi, search and a clock; status refreshes every 5 s. Clicking the logo or app name opens the `menu` window (`menu.html`, `src/menu.ts`: About This PC, Settings, Sleep, Restart, Shut Down, Lock, Sign Out, Quit WacOS; Hide and Quit for the front app, via `window_op`). Wi-Fi and Bluetooth icons open the same popup with the radio switch (WinRT `Radio`) and, for Wi-Fi, networks from `netsh` (connect works only for saved networks). The bar has no blur on purpose (transparent).
+- Not done yet: dock. Clipboard history was dropped on purpose (not wanted). Quick settings panel was tried and removed (not useful).
 
 ## Gotchas
 
@@ -43,6 +45,12 @@ npm run tauri build  # installer (PC only)
 - PowerToys Run also binds Alt+Space. If registration fails, the app logs it and keeps running without the hotkey (use the tray's Show launcher).
 - Acrylic can lag while the window is being dragged on some Windows 11 builds. The launcher is not draggable, so this should not matter; check on the PC.
 - The name overlaps an old unrelated GitHub project. Rename before any public release.
+
+- The top bar window must be converted to a popup (WS_POPUP, tool window, no activate) and placed with `SetWindowPos` (repeated at 300, 700 and 1500 ms); a framed window gets pushed into the shrunken work area and lands 28 px too low.
+- Never open `ms-actioncenter:` or web addresses with `explorer.exe`: it opens Documents. Use `rundll32 url.dll,FileProtocolHandler` or Win+A.
+- Front app name, Wi-Fi state and the network list depend on English Windows text (`netsh`). Other languages show offline or an empty list.
+- Another bar or launcher (Seelen UI, PowerToys Run, Flow Launcher) fights over the top edge or Alt+Space. They were uninstalled on the home PC.
+- Menu popups close on focus loss; a click on the same button within 300 ms counts as the toggle that closed it.
 
 ## Rules
 

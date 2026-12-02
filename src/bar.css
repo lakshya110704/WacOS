@@ -1,0 +1,90 @@
+:root {
+  --text: #fff;
+  --hover: rgba(255, 255, 255, 0.16);
+  --font: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  background: transparent;
+  overflow: hidden;
+  user-select: none;
+  font-family: var(--font);
+  font-size: 13px;
+  color: var(--text);
+}
+
+/* Browser preview on the Mac: a stand-in wallpaper so the glass looks like it does on the PC. */
+body.browser {
+  background: linear-gradient(120deg, #3a4a7a, #7a4a6a 60%, #2a2a3a);
+}
+body.browser #bar {
+  backdrop-filter: blur(24px) saturate(160%);
+}
+
+#bar {
+  height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 8px;
+  background: transparent;
+  text-shadow: 0 0 3px rgba(0, 0, 0, 0.6); /* stays readable on bright wallpapers */
+}
+
+.side {
+  display: flex;
+  align-items: center;
+  height: 100%;
+}
+
+.item {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  height: 22px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: default;
+}
+button.item:hover {
+  background: var(--hover);
+}
+
+.app {
+  font-weight: 700;
+}
+
+.logo svg {
+  width: 16px;
+  height: 16px;
+}
+
+.icon {
+  width: 17px;
+  height: 17px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.icon .solid {
+  fill: currentColor;
+  stroke: none;
+}
+
+.clock {
+  padding-left: 10px;
+  font-variant-numeric: tabular-nums;
+}
