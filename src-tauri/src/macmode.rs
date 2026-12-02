@@ -27,7 +27,7 @@ mod imp {
         UI::{
             Input::KeyboardAndMouse::{
                 GetAsyncKeyState, SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYBD_EVENT_FLAGS,
-                KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, VIRTUAL_KEY, VK_CONTROL, VK_LCONTROL, VK_LSHIFT, VK_LWIN, VK_MENU, VK_RCONTROL,
+                KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, VIRTUAL_KEY, VK_CONTROL, VK_LCONTROL, VK_LMENU, VK_RMENU, VK_LSHIFT, VK_LWIN, VK_MENU, VK_RCONTROL,
                 VK_RSHIFT, VK_RWIN, VK_SHIFT,
             },
             WindowsAndMessaging::{
@@ -92,15 +92,25 @@ mod imp {
         Screenshot,
         Region,
         SnippingTool,
+        LineDelete,
+        LineEdge(u16),
+        WordDelete,
     }
 
     /// The shortcut this key press completes, if Ctrl (the Mac's Cmd) is held and nothing else.
     fn shortcut(vk: u32) -> Option<Action> {
+        // Option+Backspace deletes a word on the Mac; Windows wants Ctrl+Backspace for that.
+        if vk == 0x08 && down(VK_MENU) && !down(VK_CONTROL) && !down(VK_LWIN) && !down(VK_RWIN) {
+            return Some(Action::WordDelete);
+        }
         if !down(VK_CONTROL) || down(VK_MENU) || down(VK_LWIN) || down(VK_RWIN) {
             return None;
         }
         match (vk, down(VK_SHIFT)) {
             (0x20, false) => Some(Action::Launcher),
+            (0x08, false) => Some(Action::LineDelete),
+            (0x25, _) => Some(Action::LineEdge(0x24)), // Cmd+Left -> Home
+            (0x27, _) => Some(Action::LineEdge(0x23)), // Cmd+Right -> End
             (0x33, true) => Some(Action::Screenshot),
             (0x34, true) => Some(Action::Region),
             (0x35, true) => Some(Action::SnippingTool),
@@ -164,6 +174,17 @@ mod imp {
                 if let Some(app) = APP.get() {
                     crate::shot::watch_clipboard(app.clone(), seq);
                 }
+            }
+            Action::LineDelete => {
+                // Cmd+Backspace: delete to the start of the line (Ctrl is released so Shift+Home is a plain selection).
+                send(&[key(VK_LCONTROL.0, true), key(VK_RCONTROL.0, true), key(VK_LSHIFT.0, false), key(0x24, false), key(0x24, true), key(VK_LSHIFT.0, true), key(0x2E, false), key(0x2E, true), key(VK_LCONTROL.0, false)]);
+            }
+            Action::LineEdge(vk) => {
+                // Shift stays as the user holds it, so Cmd+Shift+Left selects to the line start.
+                send(&[key(VK_LCONTROL.0, true), key(VK_RCONTROL.0, true), key(vk, false), key(vk, true), key(VK_LCONTROL.0, false)]);
+            }
+            Action::WordDelete => {
+                send(&[key(VK_LMENU.0, true), key(VK_RMENU.0, true), key(VK_LCONTROL.0, false), key(0x08, false), key(0x08, true), key(VK_LCONTROL.0, true)]);
             }
             Action::SnippingTool => {
                 use std::os::windows::process::CommandExt;
