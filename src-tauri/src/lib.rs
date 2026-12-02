@@ -85,6 +85,8 @@ pub fn run() {
             shot::shot_fit,
             dock::dock_pin,
             dock::dock_move,
+            dock::dock_unpin,
+            dock::dock_expand,
             dock::dock_items,
             dock::dock_icon,
             dock::dock_click,

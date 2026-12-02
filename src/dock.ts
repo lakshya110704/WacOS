@@ -27,37 +27,76 @@ function loadIcon(key: string) {
 
 let justDragged = false;
 
-/** Drag a pinned tile sideways to reorder; the order is updated here at once and saved in Rust. */
+/** Drag a pinned tile anywhere on screen: dropped on the dock it reorders, dropped elsewhere it is removed (poof). */
 function enableReorder(b: HTMLElement, it: Item) {
   b.addEventListener("pointerdown", (e) => {
     if (e.button !== 0) return;
-    const x0 = e.clientX;
+    const [x0, y0] = [e.clientX, e.clientY];
     let dragging = false;
+    let busy = false;
+    let off = { x: 0, y: 0 }; // pointer position inside the tile
     b.setPointerCapture(e.pointerId);
-    const move = (ev: PointerEvent) => {
-      const dx = ev.clientX - x0;
-      if (!dragging && Math.abs(dx) > 6) {
-        dragging = true;
-        b.classList.add("lifted");
-      }
-      if (dragging) b.style.transform = `translateX(${dx}px)`;
+    const place = (ev: PointerEvent) => {
+      b.style.left = `${ev.clientX - off.x}px`;
+      b.style.top = `${ev.clientY - off.y}px`;
     };
-    const up = (ev: PointerEvent) => {
+    const move = async (ev: PointerEvent) => {
+      if (!dragging && Math.hypot(ev.clientX - x0, ev.clientY - y0) > 6) {
+        dragging = busy = true;
+        const r = b.getBoundingClientRect();
+        off = { x: e.clientX - r.left, y: e.clientY - r.top };
+        // The window grows to the whole screen, which shifts the page's coordinates: measure again afterwards.
+        const sx = ev.screenX - ev.clientX;
+        const sy = ev.screenY - ev.clientY;
+        await invoke("dock_expand", { on: true });
+        await new Promise((res) => setTimeout(res, 60));
+        const slot = b.getBoundingClientRect(); // still in the dock, now at its new position
+        const wasX = r.left + sx;
+        const wasY = r.top + sy;
+        void wasX; void wasY;
+        document.body.classList.add("expanded");
+        const placeholder = document.createElement("span");
+        placeholder.className = "slot";
+        b.before(placeholder);
+        b.classList.add("lifted");
+        b.style.position = "fixed";
+        b.style.left = `${slot.left}px`;
+        b.style.top = `${slot.top}px`;
+        busy = false;
+      }
+      if (dragging && !busy) place(ev);
+    };
+    const up = async (ev: PointerEvent) => {
       b.removeEventListener("pointermove", move);
       b.removeEventListener("pointerup", up);
       if (!dragging) return;
+      while (busy) await new Promise((res) => setTimeout(res, 10));
       justDragged = true;
       setTimeout(() => (justDragged = false), 0);
-      const others = [...dock.querySelectorAll<HTMLElement>(".tile.pinned")].filter((t) => t !== b);
-      const index = others.filter((t) => {
-        const r = t.getBoundingClientRect();
-        return r.left + r.width / 2 < ev.clientX;
-      }).length;
-      const pinned = items.filter((i) => i.pinned && i !== it);
-      pinned.splice(index, 0, it);
-      items = [...pinned, ...items.filter((i) => !i.pinned)];
+      const d = dock.getBoundingClientRect();
+      const inDock = ev.clientX >= d.left - 20 && ev.clientX <= d.right + 20 && ev.clientY >= d.top - 40;
+      if (inDock) {
+        const others = [...dock.querySelectorAll<HTMLElement>(".tile.pinned")].filter((t) => t !== b);
+        const index = others.filter((t) => {
+          const r = t.getBoundingClientRect();
+          return r.left + r.width / 2 < ev.clientX;
+        }).length;
+        const pinned = items.filter((i) => i.pinned && i !== it);
+        pinned.splice(index, 0, it);
+        items = [...pinned, ...items.filter((i) => !i.pinned)];
+        void invoke("dock_move", { key: it.key, index });
+      } else {
+        // Poof: shrink and fade where it was dropped, then forget the pin.
+        b.style.transition = "transform 220ms ease-in, opacity 220ms";
+        b.style.transform = "scale(0.2)";
+        b.style.opacity = "0";
+        await new Promise((res) => setTimeout(res, 230));
+        items = items.filter((i) => i !== it || !i.running).map((i) => (i === it ? { ...i, pinned: false } : i));
+        void invoke("dock_unpin", { key: it.key });
+      }
+      document.body.classList.remove("expanded");
       render();
-      void invoke("dock_move", { key: it.key, index });
+      await invoke("dock_expand", { on: false });
     };
     b.addEventListener("pointermove", move);
     b.addEventListener("pointerup", up);

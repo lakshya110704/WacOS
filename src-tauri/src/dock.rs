@@ -98,6 +98,22 @@ pub fn dock_move(key: String, index: usize, state: State<'_, Dock>) {
     });
 }
 
+/// Removes a pin (a tile dragged off the dock). The key of a pinned item is its pin target.
+#[tauri::command]
+pub fn dock_unpin(key: String, state: State<'_, Dock>) {
+    edit_pins(&state, |p| p.retain(|t| *t != key));
+}
+
+/// While a tile is dragged the transparent dock window covers the work area, so the tile can follow the pointer anywhere.
+#[tauri::command]
+pub fn dock_expand(app: AppHandle, on: bool) {
+    #[cfg(windows)]
+    if let Some(win) = app.get_webview_window("dock") {
+        imp::expand(&win, on);
+    }
+    let _ = (app, on);
+}
+
 fn same(a: &[Item], b: &[Item]) -> bool {
     a.len() == b.len() && a.iter().zip(b).all(|(x, y)| x.key == y.key && x.name == y.name && x.running == y.running)
 }
@@ -571,7 +587,38 @@ mod imp {
     }
 
     /// The work area grows when the taskbar hides; move the dock to the new bottom.
+    static EXPANDED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+    pub fn expand(win: &WebviewWindow, on: bool) {
+        EXPANDED.store(on, std::sync::atomic::Ordering::Relaxed);
+        if !on {
+            reposition(win);
+            return;
+        }
+        let Ok(raw) = win.hwnd() else { return };
+        let mut wa = RECT::default();
+        unsafe {
+            if SystemParametersInfoW(SPI_GETWORKAREA, 0, Some(&mut wa as *mut RECT as *mut c_void), Default::default())
+                .is_err()
+            {
+                return;
+            }
+            let _ = SetWindowPos(
+                HWND(raw.0 as *mut c_void),
+                Some(HWND_TOPMOST),
+                wa.left,
+                wa.top,
+                wa.right - wa.left,
+                wa.bottom - wa.top,
+                SWP_NOACTIVATE | SWP_SHOWWINDOW,
+            );
+        }
+    }
+
     pub fn reposition(win: &WebviewWindow) {
+        if EXPANDED.load(std::sync::atomic::Ordering::Relaxed) {
+            return;
+        }
         let last = LAST.load(std::sync::atomic::Ordering::Relaxed);
         if last != 0 {
             fit(win, (last >> 32) as f64, (last & 0xffff_ffff) as f64);
@@ -582,6 +629,9 @@ mod imp {
     /// into a never-activated popup made Windows paint a stray title strip over it after the first click.
     pub fn fit(win: &WebviewWindow, w: f64, h: f64) {
         LAST.store(((w.round() as u64) << 32) | h.round() as u64, std::sync::atomic::Ordering::Relaxed);
+        if EXPANDED.load(std::sync::atomic::Ordering::Relaxed) {
+            return;
+        }
         let Ok(raw) = win.hwnd() else { return };
         let hwnd = HWND(raw.0 as *mut c_void);
         let s = win.scale_factor().unwrap_or(1.0);

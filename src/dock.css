@@ -58,3 +58,8 @@ body.browser { background: linear-gradient(120deg, #3a4a7a, #7a4a6a 60%, #2a2a3a
 }
 .tile.lifted { z-index: 5; transition: none; filter: brightness(1.2) drop-shadow(0 4px 6px rgba(0, 0, 0, 0.4)); }
 #dock.dropping { box-shadow: inset 0 0 0 2px rgba(10, 132, 255, 0.9), inset 0 1.5px 1px rgba(255, 255, 255, 0.45); }
+/* While a tile is dragged the window covers the screen; the dock stays where it was, at the bottom centre. */
+body.expanded { height: 100vh; }
+body.expanded #dock { position: fixed; left: 0; right: 0; bottom: 8px; margin: 0 auto; }
+.slot { width: 34px; height: 34px; }
+.tile.lifted { position: fixed; z-index: 5; pointer-events: none; }
