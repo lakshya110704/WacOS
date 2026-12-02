@@ -1,5 +1,5 @@
-// Prevents additional console window on Windows in release, DO NOT REMOVE!!
-#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+// No console window on Windows, also in the debug build WacOS runs from (a console would open at every start).
+#![cfg_attr(windows, windows_subsystem = "windows")]
 
 fn main() {
     wacos_lib::run()

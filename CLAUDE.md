@@ -46,6 +46,9 @@ npm run tauri build  # installer (PC only)
 
 ## Gotchas
 
+- `main.rs` sets the Windows GUI subsystem in debug builds too; without it a console window opens at every start of the debug exe.
+- WacOS starts at login through `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` (value `WacOS`, pointing at `C:\cargo-target\wacos\debug\wacos.exe` on the home PC). Rebuilding replaces that file in place, so the entry keeps working; move it if the build output moves.
+
 - File search only finds what the Windows Search index has. Folders outside the indexed locations return nothing until they are added in Windows Settings (Searching Windows).
 - Each file search starts a PowerShell, so results arrive a few hundred milliseconds after the pause in typing.
 - PowerToys Run also binds Alt+Space. If registration fails, the app logs it and keeps running without the hotkey (use the tray's Show launcher).
