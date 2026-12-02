@@ -56,6 +56,21 @@
         "visible": false
       },
       {
+        "label": "shot",
+        "title": "WacOS Screenshot",
+        "url": "shot.html",
+        "width": 200,
+        "height": 120,
+        "decorations": false,
+        "transparent": true,
+        "shadow": false,
+        "alwaysOnTop": true,
+        "skipTaskbar": true,
+        "resizable": false,
+        "focus": false,
+        "visible": false
+      },
+      {
         "label": "menu",
         "title": "WacOS Menu",
         "url": "menu.html",

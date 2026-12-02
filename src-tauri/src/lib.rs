@@ -5,6 +5,7 @@ mod dock;
 mod files;
 mod macmode;
 mod settings;
+mod shot;
 mod snap;
 mod web;
 
@@ -65,6 +66,7 @@ pub fn run() {
         .manage(files::Files::default())
         .manage(bar::BarState::default())
         .manage(dock::Dock::default())
+        .manage(shot::Shot::default())
         .invoke_handler(tauri::generate_handler![
             apps::list_apps,
             apps::launch_app,
@@ -78,6 +80,9 @@ pub fn run() {
             bar::show_menu,
             bar::toggle_deskflow,
             dock::dock_menu,
+            shot::shot_open,
+            shot::shot_hide,
+            shot::shot_fit,
             dock::dock_pin,
             dock::dock_move,
             dock::dock_items,

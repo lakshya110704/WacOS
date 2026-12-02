@@ -1,7 +1,7 @@
 //! Mac-style shortcuts for keys that arrive from the Mac through Deskflow.
 //! Deskflow is set to send the Mac's Cmd key as Ctrl (modifierSuper=ctrl in its config), so Cmd+C, V, X, A and Z
 //! already work as copy, paste, cut, select all and undo. A low-level keyboard hook adds what Windows has no
-//! Ctrl shortcut for: Cmd+Space (launcher), Cmd+Shift+3 (full screenshot), 4 (region) and 5 (Snipping Tool).
+//! Ctrl shortcut for: Cmd+Space (launcher), Cmd+Shift+3 (full screenshot), 4 (region) and 5 (Snipping Tool). Screenshots are saved and get a thumbnail (shot.rs).
 //! Only keys Deskflow injected are touched; the PC's own keyboard keeps its normal shortcuts (Alt+Space).
 //! Windows only.
 
@@ -40,8 +40,7 @@ mod imp {
     /// Marks the keys this module sends itself, so the hook does not react to them again.
     const MARK: usize = 0x5741_434F;
     const LLKHF_INJECTED: u32 = 0x10;
-    const VK_SNAPSHOT: u16 = 0x2C;
-
+    
     /// Keys whose key-down we swallowed: their key-up is swallowed too.
     static HELD: Mutex<Vec<u32>> = Mutex::new(Vec::new());
 
@@ -113,7 +112,6 @@ mod imp {
         // The Windows keys and PrintScreen are "extended" keys; the shell ignores them without the flag and scan code.
         let (scan, ext) = match vk {
             0x5B | 0x5C => (0x5B + (vk - 0x5B), true),
-            VK_SNAPSHOT => (0x37, true),
             _ => (0, false),
         };
         let mut flags = if up { KEYEVENTF_KEYUP.0 } else { 0 };
@@ -145,22 +143,26 @@ mod imp {
                     crate::toggle(&win);
                 }
             }
-            Action::Screenshot | Action::Region => {
-                // Let go of Ctrl and Shift first, or Windows sees Ctrl+Shift+Win+...
+            Action::Screenshot => {
+                if let Some(app) = APP.get() {
+                    crate::shot::full_screen(app);
+                }
+            }
+            Action::Region => {
+                // Let go of Ctrl and Shift first, or Windows sees Ctrl+Shift+Win+S.
                 send(&[key(VK_LCONTROL.0, true), key(VK_RCONTROL.0, true), key(VK_LSHIFT.0, true), key(VK_RSHIFT.0, true)]);
-                if matches!(a, Action::Screenshot) {
-                    // Win+PrintScreen saves the whole screen to Pictures\Screenshots.
-                    send(&[key(VK_LWIN.0, false), key(VK_SNAPSHOT, false), key(VK_SNAPSHOT, true), key(VK_LWIN.0, true)]);
-                } else {
-                    // Win+Shift+S: pick a region.
-                    send(&[
-                        key(VK_LWIN.0, false),
-                        key(VK_LSHIFT.0, false),
-                        key(0x53, false),
-                        key(0x53, true),
-                        key(VK_LSHIFT.0, true),
-                        key(VK_LWIN.0, true),
-                    ]);
+                let seq = crate::shot::clipboard_seq();
+                // Win+Shift+S: pick a region; the result lands on the clipboard and we show its thumbnail.
+                send(&[
+                    key(VK_LWIN.0, false),
+                    key(VK_LSHIFT.0, false),
+                    key(0x53, false),
+                    key(0x53, true),
+                    key(VK_LSHIFT.0, true),
+                    key(VK_LWIN.0, true),
+                ]);
+                if let Some(app) = APP.get() {
+                    crate::shot::watch_clipboard(app.clone(), seq);
                 }
             }
             Action::SnippingTool => {

@@ -5,6 +5,33 @@
 pub fn capture(x: i32, y: i32, w: i32, h: i32) -> Option<String> {
     #[cfg(windows)]
     {
+        let px = capture_rgba(x, y, w, h)?;
+        let out = encode_png(&px, w as u32, h as u32, png::Compression::Fast)?;
+        return Some(format!("data:image/png;base64,{}", base64(&out)));
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (x, y, w, h);
+        None
+    }
+}
+
+/// PNG bytes of straight RGBA pixels.
+#[cfg(windows)]
+pub fn encode_png(px: &[u8], w: u32, h: u32, level: png::Compression) -> Option<Vec<u8>> {
+    let mut out = Vec::new();
+    let mut enc = png::Encoder::new(&mut out, w, h);
+    enc.set_color(png::ColorType::Rgba);
+    enc.set_depth(png::BitDepth::Eight);
+    enc.set_compression(level);
+    enc.write_header().ok()?.write_image_data(px).ok()?;
+    Some(out)
+}
+
+/// RGBA pixels (w * h * 4 bytes, opaque) of the physical-pixel rectangle (x, y, w, h), or None on failure.
+#[cfg(windows)]
+pub fn capture_rgba(x: i32, y: i32, w: i32, h: i32) -> Option<Vec<u8>> {
+    {
         use std::mem::size_of;
         use windows::Win32::Graphics::Gdi::*;
         if w <= 0 || h <= 0 {
@@ -43,25 +70,12 @@ pub fn capture(x: i32, y: i32, w: i32, h: i32) -> Option<String> {
             p.swap(0, 2); // BGRA to RGBA
             p[3] = 255;
         }
-        let mut out = Vec::new();
-        {
-            let mut enc = png::Encoder::new(&mut out, w as u32, h as u32);
-            enc.set_color(png::ColorType::Rgba);
-            enc.set_depth(png::BitDepth::Eight);
-            enc.set_compression(png::Compression::Fast);
-            enc.write_header().ok()?.write_image_data(&px).ok()?;
-        }
-        return Some(format!("data:image/png;base64,{}", base64(&out)));
-    }
-    #[cfg(not(windows))]
-    {
-        let _ = (x, y, w, h);
-        None
+        Some(px)
     }
 }
 
 #[cfg(windows)]
-fn base64(data: &[u8]) -> String {
+pub fn base64(data: &[u8]) -> String {
     const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut s = String::with_capacity(data.len() * 4 / 3 + 4);
     for c in data.chunks(3) {

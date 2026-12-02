@@ -2,7 +2,7 @@
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
   "description": "Launcher window: resize to fit results, hide on Esc/Enter, take focus",
-  "windows": ["main", "bar", "menu", "dock"],
+  "windows": ["main", "bar", "menu", "dock", "shot"],
   "permissions": [
     "core:default",
     "core:window:allow-set-size",

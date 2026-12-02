@@ -1,0 +1,18 @@
+:root { --font: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; }
+* { box-sizing: border-box; }
+html, body { margin: 0; background: transparent; overflow: hidden; user-select: none; font-family: var(--font); }
+body.browser { background: #1b1b26; height: 100vh; }
+/* The window is exactly the thumbnail plus its frame; the frame is the white border macOS draws. */
+#thumb {
+  display: block;
+  width: max-content;
+  padding: 3px;
+  border: 0;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.92);
+  cursor: default;
+  animation: slide-in 260ms cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+#thumb.leaving { transform: translateX(120%); opacity: 0; transition: transform 200ms ease-in, opacity 200ms; }
+#img { display: block; border-radius: 9px; }
+@keyframes slide-in { from { transform: translateX(120%); opacity: 0; } }
