@@ -1,4 +1,4 @@
-//! Screenshots with a macOS-style thumbnail: the picture is saved to Pictures\Screenshots and a small preview
+//! Screenshots with a macOS-style thumbnail: the picture is saved to the Desktop and a small preview
 //! slides in at the bottom right for a few seconds (click it to open the file). Windows only.
 
 use std::sync::Mutex;
@@ -118,7 +118,7 @@ mod imp {
                 SystemInformation::GetLocalTime,
             },
             UI::{
-                Shell::{FOLDERID_Pictures, SHGetKnownFolderPath, KF_FLAG_DEFAULT},
+                Shell::{FOLDERID_Desktop, SHGetKnownFolderPath, KF_FLAG_DEFAULT},
                 WindowsAndMessaging::{
                     GetSystemMetrics, SetWindowPos, SystemParametersInfoW, HWND_TOPMOST, SM_CXSCREEN, SM_CYSCREEN,
                     SPI_GETWORKAREA, SWP_NOACTIVATE, SWP_SHOWWINDOW,
@@ -136,15 +136,15 @@ mod imp {
         unsafe { GetClipboardSequenceNumber() }
     }
 
-    /// Writes the PNG into the Pictures folder (which OneDrive may have moved) under Screenshots.
+    /// Writes the PNG onto the Desktop (which OneDrive may have moved), like macOS.
     pub fn save(png: &[u8]) -> Option<String> {
-        let pictures = unsafe {
-            let p: PWSTR = SHGetKnownFolderPath(&FOLDERID_Pictures, KF_FLAG_DEFAULT, None).ok()?;
+        let desktop = unsafe {
+            let p: PWSTR = SHGetKnownFolderPath(&FOLDERID_Desktop, KF_FLAG_DEFAULT, None).ok()?;
             let s = p.to_string().ok();
             CoTaskMemFree(Some(p.0 as *const c_void));
             s?
         };
-        let dir = std::path::Path::new(&pictures).join("Screenshots");
+        let dir = std::path::PathBuf::from(&desktop);
         std::fs::create_dir_all(&dir).ok()?;
         let t = unsafe { GetLocalTime() };
         let name = format!(
