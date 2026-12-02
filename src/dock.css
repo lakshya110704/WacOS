@@ -15,17 +15,17 @@ body.browser { background: linear-gradient(120deg, #3a4a7a, #7a4a6a 60%, #2a2a3a
 #dock {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 14px;
   width: max-content;
-  padding: 8px 10px 12px;
+  padding: 11px 13px 18px;
   border-radius: 22px;
   background: linear-gradient(180deg, rgba(255, 255, 255, 0.24), rgba(255, 255, 255, 0.08)), rgba(28, 28, 40, 0.62);
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.28), inset 0 1.5px 1px rgba(255, 255, 255, 0.45);
 }
 .tile {
   position: relative;
-  width: 48px; /* same as the desktop icons (Medium) */
-  height: 48px;
+  width: 40px; /* small tiles with wide gaps, like the macOS dock */
+  height: 40px;
   padding: 0;
   border: 0;
   border-radius: 12px;
@@ -41,7 +41,7 @@ body.browser { background: linear-gradient(120deg, #3a4a7a, #7a4a6a 60%, #2a2a3a
   content: "";
   position: absolute;
   left: 50%;
-  bottom: -8px;
+  bottom: -10px;
   width: 4px;
   height: 4px;
   margin-left: -2px;
@@ -52,8 +52,8 @@ body.browser { background: linear-gradient(120deg, #3a4a7a, #7a4a6a 60%, #2a2a3a
 @keyframes pulse { 50% { opacity: 0.4; } }
 .sep {
   width: 1px;
-  height: 40px;
-  margin: 0 4px;
+  height: 34px;
+  margin: 0 6px;
   background: rgba(255, 255, 255, 0.3);
 }
 .tile.lifted { z-index: 5; transition: none; filter: brightness(1.2) drop-shadow(0 4px 6px rgba(0, 0, 0, 0.4)); }
