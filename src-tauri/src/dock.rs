@@ -122,6 +122,24 @@ pub fn dock_fit(app: AppHandle, w: f64, h: f64) {
     let _ = (app, w, h);
 }
 
+/// Hides the Windows taskbar (auto-hide) while WacOS runs; `restore_taskbar` undoes it on a normal exit.
+/// shortcut: a killed WacOS leaves the taskbar on auto-hide, turn it off in Settings > Personalisation > Taskbar.
+pub fn hide_taskbar(app: &AppHandle) {
+    #[cfg(windows)]
+    if let Some(win) = app.get_webview_window("dock") {
+        imp::taskbar_autohide(&win, true);
+    }
+    let _ = app;
+}
+
+pub fn restore_taskbar(app: &AppHandle) {
+    #[cfg(windows)]
+    if let Some(win) = app.get_webview_window("dock") {
+        imp::taskbar_autohide(&win, false);
+    }
+    let _ = app;
+}
+
 /// Start the thread that keeps the item list current. Call once from setup.
 pub fn start(app: AppHandle) {
     #[cfg(windows)]
@@ -168,6 +186,10 @@ pub fn start(app: AppHandle) {
                     launch: None,
                     hwnd: Some(*h),
                 });
+            }
+            #[cfg(windows)]
+            if let Some(win) = app.get_webview_window("dock") {
+                imp::reposition(&win);
             }
             let state = app.state::<Dock>();
             let changed = !same(&state.0.lock().unwrap(), &items);
@@ -421,9 +443,42 @@ mod imp {
         Ok(())
     }
 
+    static LAST: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    static WAS_AUTOHIDE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+    /// Turn taskbar auto-hide on (remembering whether it already was) or back to what it was.
+    pub fn taskbar_autohide(win: &WebviewWindow, on: bool) {
+        use windows::Win32::UI::Shell::{SHAppBarMessage, APPBARDATA};
+        let Ok(raw) = win.hwnd() else { return };
+        let mut abd = APPBARDATA {
+            cbSize: std::mem::size_of::<APPBARDATA>() as u32,
+            hWnd: HWND(raw.0 as *mut c_void),
+            ..Default::default()
+        };
+        unsafe {
+            let state = SHAppBarMessage(4, &mut abd) as isize; // ABM_GETSTATE
+            if on {
+                WAS_AUTOHIDE.store(state & 1 != 0, std::sync::atomic::Ordering::Relaxed);
+            } else if WAS_AUTOHIDE.load(std::sync::atomic::Ordering::Relaxed) {
+                return;
+            }
+            abd.lParam = LPARAM(if on { state | 1 } else { state & !1 });
+            SHAppBarMessage(10, &mut abd); // ABM_SETSTATE
+        }
+    }
+
+    /// The work area grows when the taskbar hides; move the dock to the new bottom.
+    pub fn reposition(win: &WebviewWindow) {
+        let last = LAST.load(std::sync::atomic::Ordering::Relaxed);
+        if last != 0 {
+            fit(win, (last >> 32) as f64, (last & 0xffff_ffff) as f64);
+        }
+    }
+
     /// Resize to the page's content and centre above the taskbar. The window keeps Tauri's own styles: turning it
     /// into a never-activated popup made Windows paint a stray title strip over it after the first click.
     pub fn fit(win: &WebviewWindow, w: f64, h: f64) {
+        LAST.store(((w.round() as u64) << 32) | h.round() as u64, std::sync::atomic::Ordering::Relaxed);
         let Ok(raw) = win.hwnd() else { return };
         let hwnd = HWND(raw.0 as *mut c_void);
         let s = win.scale_factor().unwrap_or(1.0);

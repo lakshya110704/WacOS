@@ -136,6 +136,7 @@ pub fn run() {
 
             bar::start(app.handle());
             dock::start(app.handle().clone());
+            dock::hide_taskbar(app.handle());
             app.on_menu_event(|_, event| {
                 if event.id().as_ref() == "empty-trash" {
                     let _ = dock::empty_trash();
@@ -149,6 +150,7 @@ pub fn run() {
             // Give the top bar's reserved screen space back, or windows stay pushed down.
             if let tauri::RunEvent::Exit = event {
                 bar::undock(app);
+                dock::restore_taskbar(app);
             }
         });
 }
