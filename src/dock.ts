@@ -26,6 +26,17 @@ function loadIcon(key: string) {
     });
 }
 
+/** Grows or shrinks the window and waits until the page has seen its new size and painted. */
+async function resizeWindow(on: boolean) {
+  const resized = new Promise<void>((res) => {
+    window.addEventListener("resize", () => res(), { once: true });
+    setTimeout(res, 250); // the size may not change (nothing to wait for)
+  });
+  await invoke("dock_expand", { on });
+  await resized;
+  await new Promise((res) => requestAnimationFrame(() => requestAnimationFrame(res)));
+}
+
 let justDragged = false;
 
 /** Drag a pinned tile anywhere on screen: dropped on the dock it reorders, dropped elsewhere it is removed (poof). */
@@ -71,13 +82,15 @@ function enableReorder(b: HTMLElement, it: Item) {
         // The window grows to the whole screen, which shifts the page's coordinates: measure again afterwards.
         const sx = ev.screenX - ev.clientX;
         const sy = ev.screenY - ev.clientY;
-        await invoke("dock_expand", { on: true });
-        await new Promise((res) => setTimeout(res, 60));
+        // Hidden while the window resizes: until the page's layout catches up the dock would show at the window's corner.
+        dock.style.visibility = "hidden";
+        await resizeWindow(true);
         const home = b.getBoundingClientRect(); // still in the dock, now at its new position
         const wasX = r.left + sx;
         const wasY = r.top + sy;
         void wasX; void wasY;
         document.body.classList.add("expanded");
+        dock.style.visibility = "";
         slot = document.createElement("span");
         slot.className = "slot";
         b.before(slot);
@@ -116,9 +129,11 @@ function enableReorder(b: HTMLElement, it: Item) {
         items = items.filter((i) => i !== it || !i.running).map((i) => (i === it ? { ...i, pinned: false } : i));
         void invoke("dock_unpin", { key: it.key });
       }
+      dock.style.visibility = "hidden";
       document.body.classList.remove("expanded");
       render();
-      await invoke("dock_expand", { on: false });
+      await resizeWindow(false);
+      dock.style.visibility = "";
     };
     b.addEventListener("pointermove", move);
     b.addEventListener("pointerup", up);
