@@ -1,9 +1,10 @@
-//! The dock: pinned taskbar apps, a separator, running apps that are not pinned, and the Recycle Bin.
-//! Pinned apps come from the taskbar's pin folder; running apps from the open top-level windows.
+//! The dock: pinned apps, a separator, running apps that are not pinned, and the Recycle Bin.
+//! Pins are the dock's own list (`%APPDATA%\WacOS\dock.json`, seeded once from the taskbar's pins);
+//! running apps come from the open top-level windows.
 //! Windows only; other platforms get an empty dock.
 
 use serde::Serialize;
-use std::sync::Mutex;
+use std::sync::{atomic::{AtomicBool, Ordering}, Mutex};
 use tauri::{ipc::Response, AppHandle, Emitter, Manager, State};
 
 /// Shell name of the Recycle Bin, usable for both its icon and opening it.
@@ -28,19 +29,86 @@ pub struct Item {
 }
 
 #[derive(Default)]
-pub struct Dock(Mutex<Vec<Item>>);
+pub struct Dock {
+    items: Mutex<Vec<Item>>,
+    /// Pinned targets in dock order: a .lnk or .exe path, or `shell:AppsFolder\<id>` for a Store app. None until loaded.
+    pins: Mutex<Option<Vec<String>>>,
+    /// Set when the pin list changed, so the next tick rebuilds the pinned items.
+    dirty: AtomicBool,
+}
+
+fn pins_file() -> Option<std::path::PathBuf> {
+    let dir = std::path::PathBuf::from(std::env::var_os("APPDATA")?).join("WacOS");
+    std::fs::create_dir_all(&dir).ok()?;
+    Some(dir.join("dock.json"))
+}
+
+fn load_pins() -> Option<Vec<String>> {
+    serde_json::from_str(&std::fs::read_to_string(pins_file()?).ok()?).ok()
+}
+
+fn save_pins(pins: &[String]) {
+    if let (Some(f), Ok(text)) = (pins_file(), serde_json::to_string_pretty(pins)) {
+        let _ = std::fs::write(f, text);
+    }
+}
+
+/// Runs `change` on the pin list, saves it and tells the thread to rebuild.
+fn edit_pins(state: &Dock, change: impl FnOnce(&mut Vec<String>)) {
+    let mut guard = state.pins.lock().unwrap();
+    let pins = guard.get_or_insert_with(Vec::new);
+    change(pins);
+    save_pins(pins);
+    state.dirty.store(true, Ordering::Relaxed);
+}
+
+fn add_pin(state: &Dock, target: &str) {
+    edit_pins(state, |p| {
+        if !p.iter().any(|t| t.eq_ignore_ascii_case(target)) {
+            p.push(target.to_string());
+        }
+    });
+}
+
+/// Pins a file dropped on the dock. The path comes from the webview, so only .lnk and .exe files that exist.
+#[tauri::command]
+pub fn dock_pin(path: String, state: State<'_, Dock>) -> Result<(), String> {
+    let p = std::path::Path::new(&path);
+    let ok_ext = p.extension().is_some_and(|e| e.eq_ignore_ascii_case("lnk") || e.eq_ignore_ascii_case("exe"));
+    if !ok_ext || !p.is_file() {
+        return Err("only shortcuts and programs can be pinned".into());
+    }
+    add_pin(&state, &path);
+    Ok(())
+}
+
+/// Moves a pinned item so that it ends up at `index` among the visible pinned items.
+#[tauri::command]
+pub fn dock_move(key: String, index: usize, state: State<'_, Dock>) {
+    let visible: Vec<String> =
+        state.items.lock().unwrap().iter().filter(|i| i.pinned && i.key != key).map(|i| i.key.clone()).collect();
+    edit_pins(&state, |p| {
+        let Some(from) = p.iter().position(|t| *t == key) else { return };
+        let moved = p.remove(from);
+        let at = match visible.get(index) {
+            Some(before) => p.iter().position(|t| t == before).unwrap_or(p.len()),
+            None => visible.last().and_then(|l| p.iter().position(|t| t == l)).map_or(p.len(), |i| i + 1),
+        };
+        p.insert(at, moved);
+    });
+}
 
 fn same(a: &[Item], b: &[Item]) -> bool {
     a.len() == b.len() && a.iter().zip(b).all(|(x, y)| x.key == y.key && x.name == y.name && x.running == y.running)
 }
 
 fn find(state: &Dock, key: &str) -> Option<Item> {
-    state.0.lock().unwrap().iter().find(|i| i.key == key).cloned()
+    state.items.lock().unwrap().iter().find(|i| i.key == key).cloned()
 }
 
 #[tauri::command]
 pub fn dock_items(state: State<'_, Dock>) -> Vec<Item> {
-    state.0.lock().unwrap().clone()
+    state.items.lock().unwrap().clone()
 }
 
 #[tauri::command]
@@ -87,15 +155,36 @@ fn open(target: &str) -> Result<(), String> {
     }
 }
 
-/// Right-click menu of the Recycle Bin. A native menu: our own glass popup took focus from the dock,
+/// Right-click menu of a tile. A native menu: our own glass popup took focus from the dock,
 /// and Windows then painted a stray title strip over it.
 #[tauri::command]
-pub fn dock_menu(app: AppHandle) -> Result<(), String> {
+pub fn dock_menu(app: AppHandle, key: String, state: State<'_, Dock>) -> Result<(), String> {
     use tauri::menu::{Menu, MenuItem};
     let dock = app.get_webview_window("dock").ok_or("no dock window")?;
-    let item = MenuItem::with_id(&app, "empty-trash", "Empty Recycle Bin\u{2026}", true, None::<&str>).map_err(|e| e.to_string())?;
+    let (id, label) = if key == "trash" {
+        ("empty-trash".to_string(), "Empty Recycle Bin\u{2026}")
+    } else {
+        let item = find(&state, &key).ok_or("unknown item")?;
+        if item.pinned { (format!("unpin:{key}"), "Remove from Dock") } else { (format!("pin:{key}"), "Keep in Dock") }
+    };
+    let item = MenuItem::with_id(&app, id, label, true, None::<&str>).map_err(|e| e.to_string())?;
     let menu = Menu::with_items(&app, &[&item]).map_err(|e| e.to_string())?;
     dock.popup_menu(&menu).map_err(|e| e.to_string())
+}
+
+/// Runs the entry picked in a tile's menu.
+pub fn menu_event(app: &AppHandle, id: &str) {
+    let state = app.state::<Dock>();
+    if id == "empty-trash" {
+        let _ = empty_trash();
+    } else if let Some(key) = id.strip_prefix("unpin:") {
+        edit_pins(&state, |p| p.retain(|t| t != key));
+    } else if let Some(key) = id.strip_prefix("pin:") {
+        // A running app's `icon` is its exe path.
+        if let Some(item) = find(&state, key).filter(|i| !i.pinned) {
+            add_pin(&state, &item.icon);
+        }
+    }
 }
 
 /// Empties the Recycle Bin. Windows asks for its own confirmation first.
@@ -148,14 +237,23 @@ pub fn start(app: AppHandle) {
         imp::init();
         let mut names: HashMap<String, String> = HashMap::new();
         let mut apps = crate::apps::query_start_apps();
-        let mut pinned = imp::pinned(&apps);
+        let state = app.state::<Dock>();
+        // First run: start from what is pinned to the Windows taskbar.
+        let first = load_pins().unwrap_or_else(|| {
+            let t = imp::taskbar_targets(&apps);
+            save_pins(&t);
+            t
+        });
+        *state.pins.lock().unwrap() = Some(first);
+        let mut pinned: Vec<(Item, Matcher)> = Vec::new();
         let mut tick = 0u32;
         loop {
-            if tick % 10 == 0 {
+            if tick % 20 == 0 || state.dirty.swap(false, Ordering::Relaxed) {
                 if apps.is_empty() {
                     apps = crate::apps::query_start_apps();
                 }
-                pinned = imp::pinned(&apps);
+                let pins = state.pins.lock().unwrap().clone().unwrap_or_default();
+                pinned = pins.iter().filter_map(|t| imp::resolve(t, &apps)).collect();
             }
             tick += 1;
             let running = imp::running();
@@ -191,13 +289,12 @@ pub fn start(app: AppHandle) {
             if let Some(win) = app.get_webview_window("dock") {
                 imp::reposition(&win);
             }
-            let state = app.state::<Dock>();
-            let changed = !same(&state.0.lock().unwrap(), &items);
-            *state.0.lock().unwrap() = items.clone();
+            let changed = !same(&state.items.lock().unwrap(), &items);
+            *state.items.lock().unwrap() = items.clone();
             if changed {
                 let _ = app.emit_to("dock", "dock", items);
             }
-            std::thread::sleep(std::time::Duration::from_secs(1));
+            std::thread::sleep(std::time::Duration::from_millis(500));
         }
     });
     #[cfg(not(windows))]
@@ -316,10 +413,10 @@ mod imp {
         out
     }
 
-    /// The taskbar's pinned apps: shortcut pins first, then Store-app pins (looked up in the Start app list).
-    /// shortcut: not in the taskbar's exact interleaved order, and a Store app added after start shows up only
-    /// once the app list reloads (restart).
-    pub fn pinned(apps: &[App]) -> Vec<(Item, Matcher)> {
+    /// What is pinned to the Windows taskbar, as pin targets: shortcut files first, then Store apps
+    /// (looked up in the Start app list).
+    /// shortcut: not in the taskbar's exact interleaved order.
+    pub fn taskbar_targets(apps: &[App]) -> Vec<String> {
         let dir = format!(
             "{}\\Microsoft\\Internet Explorer\\Quick Launch\\User Pinned\\TaskBar",
             std::env::var("APPDATA").unwrap_or_default()
@@ -332,46 +429,52 @@ mod imp {
             .filter(|p| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("lnk")))
             .collect();
         files.sort();
-        let mut out: Vec<(Item, Matcher)> = files
-            .into_iter()
-            .map(|f| {
-                let lnk = f.to_string_lossy().into_owned();
-                let target = target_of(&f).filter(|t| Path::new(t).exists());
-                let item = Item {
-                    key: lnk.clone(),
-                    name: f.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default(),
-                    pinned: true,
-                    running: false,
-                    // The target's own icon: the .lnk's would carry the shortcut arrow.
-                    icon: target.clone().unwrap_or_else(|| lnk.clone()),
-                    launch: Some(lnk),
-                    hwnd: None,
-                };
-                (item, Matcher::Exe(target.map(|t| t.to_lowercase()).unwrap_or_default()))
-            })
-            .collect();
+        let mut out: Vec<String> = files.iter().map(|f| f.to_string_lossy().into_owned()).collect();
         for fam in pinned_families() {
             let prefix = format!("{}!", fam.to_lowercase());
-            let Some(app) = apps.iter().find(|a| a.id.to_lowercase().starts_with(&prefix)) else { continue };
-            let (name, publisher) = fam.rsplit_once('_').unwrap_or((&fam, ""));
-            let uri = format!("shell:AppsFolder\\{}", app.id);
-            out.push((
-                Item {
-                    key: app.id.clone(),
-                    name: app.name.clone(),
-                    pinned: true,
-                    running: false,
-                    icon: uri.clone(),
-                    launch: Some(uri),
-                    hwnd: None,
-                },
-                Matcher::Package(
-                    format!("\\windowsapps\\{}_", name.to_lowercase()),
-                    format!("__{}\\", publisher.to_lowercase()),
-                ),
-            ));
+            if let Some(app) = apps.iter().find(|a| a.id.to_lowercase().starts_with(&prefix)) {
+                out.push(format!("shell:AppsFolder\\{}", app.id));
+            }
         }
         out
+    }
+
+    /// Turns a pin target into a dock item plus the way to recognise it among running exes.
+    pub fn resolve(target: &str, apps: &[App]) -> Option<(Item, Matcher)> {
+        let mut item = Item {
+            key: target.to_string(),
+            name: String::new(),
+            pinned: true,
+            running: false,
+            icon: target.to_string(),
+            launch: Some(target.to_string()),
+            hwnd: None,
+        };
+        if let Some(id) = target.strip_prefix("shell:AppsFolder\\") {
+            let app = apps.iter().find(|a| a.id.eq_ignore_ascii_case(id))?;
+            item.name = app.name.clone();
+            let fam = id.split('!').next().unwrap_or(id);
+            let (name, publisher) = fam.rsplit_once('_').unwrap_or((fam, ""));
+            let m = Matcher::Package(
+                format!("\\windowsapps\\{}_", name.to_lowercase()),
+                format!("__{}\\", publisher.to_lowercase()),
+            );
+            return Some((item, m));
+        }
+        let path = Path::new(target);
+        if !path.exists() {
+            return None;
+        }
+        let stem = path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+        if path.extension().is_some_and(|e| e.eq_ignore_ascii_case("lnk")) {
+            let exe = target_of(path).filter(|t| Path::new(t).exists());
+            item.name = stem;
+            // The target's own icon: the .lnk's would carry the shortcut arrow.
+            item.icon = exe.clone().unwrap_or_else(|| target.to_string());
+            return Some((item, Matcher::Exe(exe.map(|t| t.to_lowercase()).unwrap_or_default())));
+        }
+        item.name = crate::bar::win_impl::file_description(target).unwrap_or(stem);
+        Some((item, Matcher::Exe(target.to_lowercase())))
     }
 
     /// Windows the taskbar would list: visible, unowned, titled, not cloaked, not tool windows.

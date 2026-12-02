@@ -24,8 +24,8 @@ body.browser { background: linear-gradient(120deg, #3a4a7a, #7a4a6a 60%, #2a2a3a
 }
 .tile {
   position: relative;
-  width: 52px;
-  height: 52px;
+  width: 48px; /* same as the desktop icons (Medium) */
+  height: 48px;
   padding: 0;
   border: 0;
   border-radius: 12px;
@@ -52,7 +52,9 @@ body.browser { background: linear-gradient(120deg, #3a4a7a, #7a4a6a 60%, #2a2a3a
 @keyframes pulse { 50% { opacity: 0.4; } }
 .sep {
   width: 1px;
-  height: 44px;
+  height: 40px;
   margin: 0 4px;
   background: rgba(255, 255, 255, 0.3);
 }
+.tile.lifted { z-index: 5; transition: none; filter: brightness(1.2) drop-shadow(0 4px 6px rgba(0, 0, 0, 0.4)); }
+#dock.dropping { box-shadow: inset 0 0 0 2px rgba(10, 132, 255, 0.9), inset 0 1.5px 1px rgba(255, 255, 255, 0.45); }

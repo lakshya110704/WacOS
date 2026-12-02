@@ -76,6 +76,8 @@ pub fn run() {
             bar::show_launcher,
             bar::show_menu,
             dock::dock_menu,
+            dock::dock_pin,
+            dock::dock_move,
             dock::dock_items,
             dock::dock_icon,
             dock::dock_click,
@@ -137,11 +139,7 @@ pub fn run() {
             bar::start(app.handle());
             dock::start(app.handle().clone());
             dock::hide_taskbar(app.handle());
-            app.on_menu_event(|_, event| {
-                if event.id().as_ref() == "empty-trash" {
-                    let _ = dock::empty_trash();
-                }
-            });
+            app.on_menu_event(|app, event| dock::menu_event(app, event.id().as_ref()));
             Ok(())
         })
         .build(tauri::generate_context!())
