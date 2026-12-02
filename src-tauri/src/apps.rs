@@ -28,7 +28,7 @@ struct Cache {
 pub struct Apps(Mutex<Cache>);
 
 /// Everything the Start menu shows, Store apps included. Costs about a second, so callers cache it.
-fn query_start_apps() -> Vec<App> {
+pub(crate) fn query_start_apps() -> Vec<App> {
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -102,19 +102,20 @@ pub async fn app_icon(id: String, state: State<'_, Apps>) -> Result<Response, St
     if !is_known(&state, &id) {
         return Err("unknown app".into());
     }
-    let png = tauri::async_runtime::spawn_blocking(move || icon_png(&id))
+    let png = tauri::async_runtime::spawn_blocking(move || icon_for(&format!("shell:AppsFolder\\{id}")))
         .await
         .map_err(|e| e.to_string())?;
     png.map(Response::new).ok_or_else(|| "no icon".to_string())
 }
 
+/// PNG of the shell icon for any shell parsing name: `shell:AppsFolder\<id>`, a file path, a `shell:::{CLSID}` folder.
 #[cfg(not(windows))]
-fn icon_png(_id: &str) -> Option<Vec<u8>> {
+pub(crate) fn icon_for(_name: &str) -> Option<Vec<u8>> {
     None
 }
 
 #[cfg(windows)]
-fn icon_png(id: &str) -> Option<Vec<u8>> {
+pub(crate) fn icon_for(name: &str) -> Option<Vec<u8>> {
     use windows::{
         core::HSTRING,
         Win32::{
@@ -140,7 +141,7 @@ fn icon_png(id: &str) -> Option<Vec<u8>> {
 
     unsafe {
         let _com = Com(CoInitializeEx(None, COINIT_APARTMENTTHREADED).is_ok());
-        let path = HSTRING::from(format!("shell:AppsFolder\\{id}"));
+        let path = HSTRING::from(name);
         let factory: IShellItemImageFactory = SHCreateItemFromParsingName(&path, None).ok()?;
         let bitmap = factory
             .GetImage(SIZE { cx: 64, cy: 64 }, SIIGBF_ICONONLY | SIIGBF_BIGGERSIZEOK)

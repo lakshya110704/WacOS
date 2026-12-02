@@ -420,7 +420,7 @@ fn win_names() -> NoNames {
 }
 
 #[cfg(windows)]
-mod win_impl {
+pub(crate) mod win_impl {
     use super::{Battery, Front, BAR_HEIGHT};
     use std::{collections::HashMap, ffi::c_void, mem::size_of};
     use tauri::WebviewWindow;
@@ -590,19 +590,19 @@ mod win_impl {
         s.encode_utf16().chain(std::iter::once(0)).collect()
     }
 
-    fn class_name(hwnd: HWND) -> String {
+    pub fn class_name(hwnd: HWND) -> String {
         let mut buf = [0u16; 128];
         let n = unsafe { GetClassNameW(hwnd, &mut buf) };
         String::from_utf16_lossy(&buf[..n.max(0) as usize])
     }
 
-    fn window_title(hwnd: HWND) -> String {
+    pub fn window_title(hwnd: HWND) -> String {
         let mut buf = [0u16; 256];
         let n = unsafe { GetWindowTextW(hwnd, &mut buf) };
         String::from_utf16_lossy(&buf[..n.max(0) as usize])
     }
 
-    fn process_path(pid: u32) -> Option<String> {
+    pub fn process_path(pid: u32) -> Option<String> {
         unsafe {
             let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
             let mut buf = [0u16; 1024];
@@ -614,7 +614,7 @@ mod win_impl {
     }
 
     /// The "File description" from the exe's version info ("Google Chrome", "Visual Studio Code").
-    fn file_description(path: &str) -> Option<String> {
+    pub fn file_description(path: &str) -> Option<String> {
         let p = wide(path);
         unsafe {
             let size = GetFileVersionInfoSizeW(PCWSTR(p.as_ptr()), None);
@@ -640,7 +640,7 @@ mod win_impl {
         }
     }
 
-    fn stem(path: &str) -> String {
+    pub fn stem(path: &str) -> String {
         let f = path.rsplit('\\').next().unwrap_or(path);
         let f = f.strip_suffix(".exe").or_else(|| f.strip_suffix(".EXE")).unwrap_or(f);
         let mut c = f.chars();

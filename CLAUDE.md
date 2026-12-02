@@ -38,7 +38,9 @@ npm run tauri build  # installer (PC only)
 - The calculator and conversion answer is a card (`li.calc`: question, big answer, copy button) plus an inline `= answer` pill after the typed text (`#mirror`/`#ghost` sit over the input) and a calculator icon.
 - `src-tauri/src/commands.rs`: fixed table of system commands (sleep, lock, restart, shut down, sign out). `list_commands` feeds the search box (shown from 2 typed characters); `run_command` takes only an id from the table. Restart, shut down and sign out never use `/f`, and the UI asks for a second Enter first.
 - `src-tauri/src/bar.rs`: the macOS-style top bar (window `bar`, page `bar.html`, `src/bar.ts`). Docked as an appbar (ABE_TOP) so maximised windows stop below it. Shows the front app name (300 ms poll, file description of the exe), Bluetooth, battery, Wi-Fi, search and a clock; status refreshes every 5 s. Clicking the logo or app name opens the `menu` window (`menu.html`, `src/menu.ts`: About This PC, Settings, Sleep, Restart, Shut Down, Lock, Sign Out, Quit WacOS; Hide and Quit for the front app, via `window_op`). Wi-Fi and Bluetooth icons open the same popup with the radio switch (WinRT `Radio`) and, for Wi-Fi, networks from `netsh` (connect works only for saved networks). The bar has no blur on purpose (transparent).
-- Not done yet: dock. Clipboard history was dropped on purpose (not wanted). Quick settings panel was tried and removed (not useful).
+- `src-tauri/src/dock.rs` (window `dock`, page `dock.html`, `src/dock.ts`): the dock, a floating glass bar centred above the taskbar (not an appbar, reserves no space, no magnify). A thread refreshes the item list every second: pinned apps (shortcuts in the taskbar's `User Pinned\TaskBar` folder, resolved through COM, plus Store-app pins parsed from the `Taskband\Favorites` registry blob and looked up in the Start app list), then running apps not pinned (open top-level windows, grouped by exe), then the Recycle Bin (added by the page). Pins match running exes by path (Store apps by their `windowsapps\<name>_...__<publisher>` folder). The page names items only by key; Rust holds icon, launch target and window. Icons come from `apps::icon_for` (any shell name). Click focuses the window or starts the pin; right-click on the bin shows a native menu (Empty Recycle Bin, Windows confirms). The page reports its size and `dock_fit` places the window.
+- Dock limits: Store apps hosted in ApplicationFrameHost never count as running; pin order is file order then Store pins; the glass is a flat tint (the dock is always on screen, so there is no snapshot to blur); the bin icon does not update when it fills.
+- Not done yet: Clipboard history was dropped on purpose (not wanted). Quick settings panel was tried and removed (not useful).
 
 ## Gotchas
 
@@ -53,6 +55,7 @@ npm run tauri build  # installer (PC only)
 - Never open `ms-actioncenter:` or web addresses with `explorer.exe`: it opens Documents. Use `rundll32 url.dll,FileProtocolHandler` or Win+A.
 - Front app name, Wi-Fi state and the network list depend on English Windows text (`netsh`). Other languages show offline or an empty list.
 - Another bar or launcher (Seelen UI, PowerToys Run, Flow Launcher) fights over the top edge or Alt+Space. They were uninstalled on the home PC.
+- Do not turn the dock window into a popup with SetWindowLongPtr (as the bar does): after a click Windows painted a stray title strip over it. Keep Tauri's own styles and only move it with SetWindowPos.
 - Menu popups close on focus loss; a click on the same button within 300 ms counts as the toggle that closed it.
 
 ## Rules

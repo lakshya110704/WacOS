@@ -1,6 +1,7 @@
 mod apps;
 mod bar;
 mod commands;
+mod dock;
 mod files;
 mod settings;
 mod snap;
@@ -62,6 +63,7 @@ pub fn run() {
         .manage(apps::Apps::default())
         .manage(files::Files::default())
         .manage(bar::BarState::default())
+        .manage(dock::Dock::default())
         .invoke_handler(tauri::generate_handler![
             apps::list_apps,
             apps::launch_app,
@@ -72,7 +74,12 @@ pub fn run() {
             commands::run_command,
             bar::get_status,
             bar::show_launcher,
-                        bar::show_menu,
+            bar::show_menu,
+            dock::dock_menu,
+            dock::dock_items,
+            dock::dock_icon,
+            dock::dock_click,
+            dock::dock_fit,
             bar::menu_action,
             settings::list_settings,
             settings::open_setting,
@@ -128,6 +135,12 @@ pub fn run() {
                 .build(app)?;
 
             bar::start(app.handle());
+            dock::start(app.handle().clone());
+            app.on_menu_event(|_, event| {
+                if event.id().as_ref() == "empty-trash" {
+                    let _ = dock::empty_trash();
+                }
+            });
             Ok(())
         })
         .build(tauri::generate_context!())

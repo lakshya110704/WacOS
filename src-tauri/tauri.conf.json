@@ -41,6 +41,21 @@
         "visible": false
       },
       {
+        "label": "dock",
+        "title": "WacOS Dock",
+        "url": "dock.html",
+        "width": 600,
+        "height": 80,
+        "decorations": false,
+        "transparent": true,
+        "shadow": false,
+        "alwaysOnTop": true,
+        "skipTaskbar": true,
+        "resizable": false,
+        "focus": false,
+        "visible": false
+      },
+      {
         "label": "menu",
         "title": "WacOS Menu",
         "url": "menu.html",
