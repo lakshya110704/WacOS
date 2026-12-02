@@ -1,5 +1,7 @@
 mod apps;
 mod files;
+mod settings;
+mod web;
 
 use tauri::{
     menu::{Menu, MenuItem},
@@ -47,7 +49,10 @@ pub fn run() {
             apps::launch_app,
             apps::app_icon,
             files::search_files,
-            files::open_file
+            files::open_file,
+            settings::list_settings,
+            settings::open_setting,
+            web::web_search
         ])
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()

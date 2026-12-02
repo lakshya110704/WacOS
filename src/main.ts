@@ -5,7 +5,7 @@ import { convertCurrency, convertUnits, currencyCode, describe, parseConversion 
 import "./styles.css";
 
 // kind is the grey label on the right. Exactly one of id (app), path (file or folder) or copy (calculator) is set.
-type Item = { name: string; kind: string; id?: string; path?: string; folder?: boolean; copy?: string; glyph?: string };
+type Item = { name: string; kind: string; id?: string; path?: string; folder?: boolean; copy?: string; glyph?: string; uri?: string; keywords?: string; web?: string };
 
 // Only used in the Mac browser preview, where there is no Rust side to ask.
 const PREVIEW_ITEMS: Item[] = [
@@ -20,6 +20,12 @@ const PREVIEW_ITEMS: Item[] = [
   "Steam",
   "Obsidian",
 ].map((name) => ({ name, id: name, kind: "Application" }));
+
+const PREVIEW_SETTINGS: Item[] = [
+  { name: "Wi-Fi", keywords: "wifi wireless internet network", uri: "ms-settings:network-wifi", kind: "Settings" },
+  { name: "Display", keywords: "screen resolution brightness", uri: "ms-settings:display", kind: "Settings" },
+  { name: "Colors", keywords: "dark mode light mode accent", uri: "ms-settings:personalization-colors", kind: "Settings" },
+];
 
 const PREVIEW_FILES: Item[] = [
   { name: "Resume.pdf", path: "C:\\Users\\you\\Documents\\Resume.pdf", kind: "File" },
@@ -37,6 +43,7 @@ const list = document.querySelector<HTMLUListElement>("#results")!;
 const card = document.querySelector<HTMLElement>("#card")!;
 
 let items: Item[] = inTauri ? [] : PREVIEW_ITEMS;
+let settings: Item[] = inTauri ? [] : PREVIEW_SETTINGS;
 let fileHits: Item[] = [];
 let convHit: Item[] = []; // zero or one unit or currency conversion row
 let convSeq = 0; // only the newest currency lookup may update the list
@@ -50,17 +57,18 @@ const icons = new Map<string, string>();
 const pendingIcons = new Set<string>();
 
 /** Prefix matches first, then matches at a word start, then anywhere. */
-function search(query: string): Item[] {
+function search(query: string, list: Item[] = items): Item[] {
   const q = query.trim().toLowerCase();
   if (!q) return [];
-  const rank = (name: string) => {
-    const n = name.toLowerCase();
+  const rank = (item: Item) => {
+    const n = item.name.toLowerCase();
     if (n.startsWith(q)) return 0;
     if (n.includes(" " + q)) return 1;
-    return n.includes(q) ? 2 : -1;
+    if (n.includes(q)) return 2;
+    return item.keywords?.includes(q) ? 3 : -1; // settings also match their keywords, after names
   };
-  return items
-    .map((item) => ({ item, r: rank(item.name) }))
+  return list
+    .map((item) => ({ item, r: rank(item) }))
     .filter((x) => x.r >= 0)
     .sort((a, b) => a.r - b.r || a.item.name.localeCompare(b.item.name))
     .slice(0, MAX_ROWS)
@@ -73,9 +81,15 @@ function compose(query: string): Item[] {
   const v = calculate(query);
   if (v !== null) out.push({ name: formatResult(v), kind: "Copy result", copy: String(parseFloat(v.toPrecision(12))) });
   out.push(...convHit);
-  out.push(...search(query).slice(0, 5));
+  out.push(...search(query).slice(0, 4));
+  out.push(...search(query, settings).slice(0, 2));
   out.push(...fileHits);
-  return out.slice(0, MAX_ROWS);
+  const q = query.trim();
+  if (!q) return out.slice(0, MAX_ROWS);
+  // The web search row always stays last, like Spotlight's search-the-web fallback.
+  const rows = out.slice(0, MAX_ROWS - 1);
+  rows.push({ name: `Search the web for \u201c${q}\u201d`, kind: "Web", web: q, glyph: "\u2197" });
+  return rows;
 }
 
 /** Files come from the Windows Search index in Rust; wait for a pause in typing, then ask. */
@@ -159,11 +173,12 @@ function ensureIcon(item: Item) {
 }
 
 function iconFor(item: Item): HTMLElement {
-  if (item.copy !== undefined || item.path !== undefined) {
+  if (item.copy !== undefined || item.path !== undefined || item.uri !== undefined || item.web !== undefined) {
     const tile = document.createElement("span");
     tile.className = "icon plain";
-    tile.dataset.kind = item.copy !== undefined ? "calc" : item.folder ? "folder" : "file";
-    tile.textContent = item.copy !== undefined ? (item.glyph ?? "=") : item.folder ? "" : (item.name.split(".").pop() ?? "").slice(0, 4).toUpperCase();
+    const kind = item.copy !== undefined ? "calc" : item.uri !== undefined ? "setting" : item.web !== undefined ? "web" : item.folder ? "folder" : "file";
+    tile.dataset.kind = kind;
+    tile.textContent = item.glyph ?? (kind === "calc" ? "=" : kind === "file" ? (item.name.split(".").pop() ?? "").slice(0, 4).toUpperCase() : "");
     return tile;
   }
   const url = item.id ? icons.get(item.id) : undefined;
@@ -217,6 +232,10 @@ function hide() {
 function launch(item: Item) {
   if (item.copy !== undefined) {
     navigator.clipboard.writeText(item.copy).catch((e) => console.error("copy failed:", e));
+  } else if (inTauri && item.web !== undefined) {
+    invoke("web_search", { query: item.web }).catch((e) => console.error("web search failed:", e));
+  } else if (inTauri && item.uri !== undefined) {
+    invoke("open_setting", { uri: item.uri }).catch((e) => console.error("open setting failed:", e));
   } else if (inTauri && item.path !== undefined) {
     invoke("open_file", { path: item.path }).catch((e) => console.error("open failed:", e));
   } else if (inTauri) {
@@ -233,6 +252,10 @@ async function loadApps() {
   try {
     const apps = await invoke<{ name: string; id: string }[]>("list_apps");
     items = apps.map((a) => ({ ...a, kind: "Application" }));
+    if (!settings.length) {
+      const list = await invoke<{ name: string; keywords: string; uri: string }[]>("list_settings");
+      settings = list.map((x) => ({ ...x, kind: "Settings", glyph: "\u2699" }));
+    }
     shown = compose(input.value);
     sel = 0;
     render();

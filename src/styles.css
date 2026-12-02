@@ -123,6 +123,14 @@ body {
   background: #30b455;
   font-size: 18px;
 }
+.icon.plain[data-kind="setting"] {
+  background: #636366;
+  font-size: 17px;
+}
+.icon.plain[data-kind="web"] {
+  background: #0a84ff;
+  font-size: 17px;
+}
 .icon.plain[data-kind="file"] {
   background: #8e8e93;
 }
