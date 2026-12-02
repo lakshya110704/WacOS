@@ -1,3 +1,5 @@
+mod apps;
+
 use tauri::{
     menu::{Menu, MenuItem},
     tray::TrayIconBuilder,
@@ -37,6 +39,12 @@ fn toggle(win: &WebviewWindow) {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .manage(apps::Apps::default())
+        .invoke_handler(tauri::generate_handler![
+            apps::list_apps,
+            apps::launch_app,
+            apps::app_icon
+        ])
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
                 .with_handler(|app, _shortcut, event| {

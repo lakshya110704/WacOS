@@ -114,6 +114,12 @@ body {
   color: #fff;
 }
 
+img.icon {
+  background: none;
+  object-fit: contain;
+  border-radius: 0;
+}
+
 .name {
   flex: 1;
   min-width: 0;

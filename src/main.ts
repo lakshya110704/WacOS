@@ -1,21 +1,22 @@
+import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow, LogicalSize } from "@tauri-apps/api/window";
 import "./styles.css";
 
-type Item = { name: string; kind: string; hue: number };
+type Item = { name: string; id: string; kind: string };
 
-// Placeholder data for step 1. Step 2 replaces this with real apps and files from the Rust side.
-const ITEMS: Item[] = [
-  { name: "Visual Studio Code", kind: "Application", hue: 210 },
-  { name: "Google Chrome", kind: "Application", hue: 140 },
-  { name: "File Explorer", kind: "Application", hue: 45 },
-  { name: "Windows Terminal", kind: "Application", hue: 265 },
-  { name: "Settings", kind: "System", hue: 220 },
-  { name: "Task Manager", kind: "System", hue: 10 },
-  { name: "Notepad", kind: "Application", hue: 190 },
-  { name: "Calculator", kind: "Application", hue: 330 },
-  { name: "Steam", kind: "Application", hue: 230 },
-  { name: "Obsidian", kind: "Application", hue: 280 },
-];
+// Only used in the Mac browser preview, where there is no Rust side to ask.
+const PREVIEW_ITEMS: Item[] = [
+  "Visual Studio Code",
+  "Google Chrome",
+  "File Explorer",
+  "Windows Terminal",
+  "Settings",
+  "Task Manager",
+  "Notepad",
+  "Calculator",
+  "Steam",
+  "Obsidian",
+].map((name) => ({ name, id: name, kind: "Application" }));
 
 const MAX_ROWS = 7;
 const WIDTH = 680;
@@ -26,8 +27,13 @@ const input = document.querySelector<HTMLInputElement>("#q")!;
 const list = document.querySelector<HTMLUListElement>("#results")!;
 const card = document.querySelector<HTMLElement>("#card")!;
 
+let items: Item[] = inTauri ? [] : PREVIEW_ITEMS;
 let shown: Item[] = [];
 let sel = 0;
+
+// Blob URL per app id; "" means the icon could not be fetched, so the letter tile stays.
+const icons = new Map<string, string>();
+const pendingIcons = new Set<string>();
 
 /** Prefix matches first, then matches at a word start, then anywhere. */
 function search(query: string): Item[] {
@@ -39,11 +45,47 @@ function search(query: string): Item[] {
     if (n.includes(" " + q)) return 1;
     return n.includes(q) ? 2 : -1;
   };
-  return ITEMS.map((item) => ({ item, r: rank(item.name) }))
+  return items
+    .map((item) => ({ item, r: rank(item.name) }))
     .filter((x) => x.r >= 0)
     .sort((a, b) => a.r - b.r || a.item.name.localeCompare(b.item.name))
     .slice(0, MAX_ROWS)
     .map((x) => x.item);
+}
+
+function hue(name: string): number {
+  let h = 0;
+  for (const c of name) h = (h * 31 + c.charCodeAt(0)) % 360;
+  return h;
+}
+
+function ensureIcon(item: Item) {
+  if (!inTauri || icons.has(item.id) || pendingIcons.has(item.id)) return;
+  pendingIcons.add(item.id);
+  invoke<ArrayBuffer>("app_icon", { id: item.id })
+    .then((png) => icons.set(item.id, URL.createObjectURL(new Blob([png], { type: "image/png" }))))
+    .catch(() => icons.set(item.id, ""))
+    .finally(() => {
+      pendingIcons.delete(item.id);
+      render();
+    });
+}
+
+function iconFor(item: Item): HTMLElement {
+  const url = icons.get(item.id);
+  if (url) {
+    const img = document.createElement("img");
+    img.className = "icon";
+    img.src = url;
+    img.alt = "";
+    return img;
+  }
+  ensureIcon(item);
+  const tile = document.createElement("span");
+  tile.className = "icon";
+  tile.style.background = `hsl(${hue(item.name)} 65% 52%)`;
+  tile.textContent = item.name[0];
+  return tile;
 }
 
 function render() {
@@ -53,11 +95,6 @@ function render() {
       li.setAttribute("role", "option");
       li.className = i === sel ? "sel" : "";
 
-      const icon = document.createElement("span");
-      icon.className = "icon";
-      icon.style.background = `hsl(${item.hue} 65% 52%)`;
-      icon.textContent = item.name[0];
-
       const name = document.createElement("span");
       name.className = "name";
       name.textContent = item.name;
@@ -66,7 +103,7 @@ function render() {
       kind.className = "kind";
       kind.textContent = item.kind;
 
-      li.append(icon, name, kind);
+      li.append(iconFor(item), name, kind);
       li.addEventListener("mousemove", () => {
         if (sel !== i) {
           sel = i;
@@ -84,9 +121,26 @@ function hide() {
 }
 
 function launch(item: Item) {
-  // Step 2 will start the real app via Rust. For now just prove the flow works.
-  console.log("launch:", item.name);
+  if (inTauri) {
+    invoke("launch_app", { id: item.id }).catch((e) => console.error("launch failed:", e));
+  } else {
+    console.log("launch:", item.name);
+  }
   hide();
+}
+
+/** Rust caches the list for a few minutes, so asking on every show is cheap. */
+async function loadApps() {
+  if (!inTauri) return;
+  try {
+    const apps = await invoke<{ name: string; id: string }[]>("list_apps");
+    items = apps.map((a) => ({ ...a, kind: "Application" }));
+    shown = search(input.value);
+    sel = 0;
+    render();
+  } catch (e) {
+    console.error("could not load apps:", e);
+  }
 }
 
 function reset() {
@@ -128,8 +182,12 @@ if (inTauri) {
     void win.setSize(new LogicalSize(WIDTH, Math.ceil(card.offsetHeight)));
   }).observe(card);
   void win.onFocusChanged(({ payload: focused }) => {
-    if (focused) reset();
+    if (focused) {
+      reset();
+      void loadApps();
+    }
   });
+  void loadApps();
 }
 
 reset();

@@ -6,16 +6,17 @@ Personal project. The name overlaps an older, unrelated GitHub project; it will 
 
 ## Status
 
-Step 1 only: the launcher window.
+Step 2: launcher window with real app search.
 
 - Alt+Space toggles a frameless window with an acrylic blur.
-- Search runs over a small placeholder list (no real app or file search yet).
-- Arrow keys move the selection, Enter picks, Esc or clicking elsewhere closes it.
+- Search runs over your installed apps (classic and Store), read with PowerShell's `Get-StartApps` and cached for five minutes.
+- Each result shows the app's real icon from the Windows shell, with a coloured letter tile as the fallback.
+- Arrow keys move the selection, Enter launches the app, Esc or clicking elsewhere closes the window.
 - A tray icon offers Show launcher and Quit.
 
-Checked so far: the TypeScript type-checks and the UI renders in a browser. The Rust side has **not been built or run yet**; the hotkey, blur, and window placement on Windows are untested.
+Checked so far: it builds on Windows 11 and was tried by hand on one PC (launcher, search, icons, launching). There are no automated tests. Entries whose ID is a web link (some Steam shortcuts) have not been looked at specifically.
 
-Not built yet: real results (Start Menu apps, files, calculator), clipboard history, commands, top bar and dock.
+Not built yet: file search, calculator, clipboard history, commands, top bar and dock.
 
 ## Development
 
