@@ -9,6 +9,7 @@ const inTauri = "__TAURI_INTERNALS__" in window;
 if (!inTauri) document.body.classList.add("browser");
 const dock = document.querySelector<HTMLElement>("#dock")!;
 
+const REDUCED = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 let items: Item[] = [];
 const icons = new Map<string, string>(); // key -> blob URL ("" when the shell had none)
 const pending = new Set<string>();
@@ -170,10 +171,11 @@ function flip(change: () => void) {
   if (before.size === 0) return;
   // The glass grows and shrinks with the same timing as the tiles sliding inside it.
   const w1 = dock.getBoundingClientRect().width;
-  if (Math.abs(w1 - w0) > 1) dock.animate([{ width: `${w0}px` }, { width: `${w1}px` }], { duration: 220, easing: "ease-out" });
+  if (Math.abs(w1 - w0) > 1) dock.animate([{ width: `${w0}px` }, { width: `${w1}px` }], { duration: REDUCED ? 0 : 380, easing: "cubic-bezier(0.34, 1.35, 0.64, 1)" });
   for (const t of dock.querySelectorAll<HTMLElement>(".tile")) {
     const old = before.get(t.dataset.key!);
-    const opts = { duration: 220, easing: "ease-out" };
+    // A slightly springy curve (settles with a small overshoot); no motion at all if the user asked for less.
+    const opts = { duration: REDUCED ? 0 : 380, easing: "cubic-bezier(0.34, 1.35, 0.64, 1)" };
     if (old === undefined) {
       t.animate([{ transform: "scale(0.3)", opacity: 0 }, { transform: "none", opacity: 1 }], opts);
     } else {
