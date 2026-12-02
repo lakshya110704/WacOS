@@ -71,7 +71,7 @@ function render() {
   appName.textContent = status.app;
   const items: HTMLElement[] = [];
   if (status.deskflow !== null) {
-    const el = button(ICONS.deskflow(status.deskflow), "Mac control", () => inTauri && invoke("toggle_deskflow"));
+    const el = button(`${ICONS.deskflow(status.deskflow)}<span>${status.deskflow ? "Productivity" : "Gaming"}</span>`, "Mac control", () => inTauri && invoke("toggle_deskflow"));
     el.title = status.deskflow ? "Mac can control this PC (click for Gaming Mode)" : "Gaming Mode: Mac control off (click to turn on)";
     items.push(el);
   }
