@@ -183,7 +183,13 @@ function flip(change: () => void) {
   }
 }
 
+let told = false;
 function render() {
+  // The first real item list means the shell is up: the startup splash may go.
+  if (inTauri && !told && items.length) {
+    told = true;
+    void invoke("splash_done");
+  }
   flip(() => {
     const trash = tile({ key: "trash", name: "Recycle Bin", pinned: false, running: false });
     dock.replaceChildren(

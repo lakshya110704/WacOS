@@ -6,6 +6,7 @@ mod files;
 mod macmode;
 mod settings;
 mod shot;
+mod splash;
 mod snap;
 mod web;
 
@@ -80,6 +81,9 @@ pub fn run() {
             bar::show_menu,
             bar::toggle_deskflow,
             dock::dock_menu,
+            splash::splash_done,
+            splash::splash_ready,
+            splash::splash_close,
             shot::shot_open,
             shot::shot_hide,
             shot::shot_fit,

@@ -56,6 +56,19 @@
         "visible": false
       },
       {
+        "label": "splash",
+        "title": "WacOS",
+        "url": "splash.html",
+        "fullscreen": true,
+        "decorations": false,
+        "shadow": false,
+        "alwaysOnTop": true,
+        "skipTaskbar": true,
+        "resizable": false,
+        "focus": false,
+        "backgroundColor": "#050508"
+      },
+      {
         "label": "shot",
         "title": "WacOS Screenshot",
         "url": "shot.html",

@@ -1,0 +1,23 @@
+:root { --font: "Segoe UI Variable Display", "Segoe UI", "Nirmala UI", "Yu Gothic UI", "Malgun Gothic", "Microsoft YaHei UI", system-ui, sans-serif; }
+html, body {
+  margin: 0;
+  height: 100vh;
+  overflow: hidden;
+  background: radial-gradient(ellipse at 50% 55%, #1c1c2a, #050508 70%);
+  color: #fff;
+  user-select: none;
+  cursor: none;
+  font-family: var(--font);
+  transition: opacity 600ms ease;
+}
+body { display: grid; place-items: center; }
+body.leaving { opacity: 0; }
+#hello {
+  font-size: 84px;
+  font-weight: 300;
+  letter-spacing: 0.02em;
+  opacity: 0;
+  transform: scale(0.97);
+  transition: opacity 600ms ease, transform 900ms ease-out;
+}
+#hello.in { opacity: 1; transform: none; }
