@@ -5,34 +5,44 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::{AppHandle, Manager};
 
 static READY: AtomicBool = AtomicBool::new(false);
+static CLOSED: AtomicBool = AtomicBool::new(false);
 
 #[tauri::command]
 pub fn splash_done() {
     READY.store(true, Ordering::Relaxed);
 }
 
-/// Polled by the splash page; also re-raises the window above the bar and dock, which are always on top too.
+/// Polled by the splash page.
 #[tauri::command]
-pub fn splash_ready(app: AppHandle) -> bool {
+pub fn splash_ready() -> bool {
+    READY.load(Ordering::Relaxed)
+}
+
+/// Keeps the splash in front of the bar and dock, which load behind it, until it closes. Moves it to the front of the
+/// always-on-top band without un-topping it first (that made the bar flash). Call once from setup.
+pub fn start(app: AppHandle) {
     #[cfg(windows)]
-    if let Some(win) = app.get_webview_window("splash") {
-        // Moves it to the front of the always-on-top band without un-topping it first (that made the bar flash).
+    std::thread::spawn(move || {
         use windows::Win32::{
             Foundation::HWND,
             UI::WindowsAndMessaging::{SetWindowPos, HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE},
         };
-        if let Ok(raw) = win.hwnd() {
-            unsafe {
-                let _ = SetWindowPos(HWND(raw.0 as *mut _), Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+        while !CLOSED.load(Ordering::Relaxed) {
+            if let Some(raw) = app.get_webview_window("splash").and_then(|w| w.hwnd().ok()) {
+                unsafe {
+                    let _ = SetWindowPos(HWND(raw.0 as *mut _), Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+                }
             }
+            std::thread::sleep(std::time::Duration::from_millis(80));
         }
-    }
-    let _ = &app;
-    READY.load(Ordering::Relaxed)
+    });
+    #[cfg(not(windows))]
+    let _ = app;
 }
 
 #[tauri::command]
 pub fn splash_close(app: AppHandle) {
+    CLOSED.store(true, Ordering::Relaxed);
     if let Some(win) = app.get_webview_window("splash") {
         let _ = win.close();
     }

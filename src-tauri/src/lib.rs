@@ -152,6 +152,7 @@ pub fn run() {
             bar::start(app.handle());
             dock::start(app.handle().clone());
             dock::hide_taskbar(app.handle());
+            splash::start(app.handle().clone());
             macmode::start(app.handle().clone());
             app.on_menu_event(|app, event| dock::menu_event(app, event.id().as_ref()));
             Ok(())
