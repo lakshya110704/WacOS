@@ -3,12 +3,13 @@ mod bar;
 mod commands;
 mod files;
 mod settings;
+mod snap;
 mod web;
 
 use tauri::{
     menu::{Menu, MenuItem},
     tray::TrayIconBuilder,
-    Manager, PhysicalPosition, WebviewWindow, WindowEvent,
+    Emitter, Manager, PhysicalPosition, WebviewWindow, WindowEvent,
 };
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
 
@@ -27,8 +28,22 @@ fn place(win: &WebviewWindow) {
     }
 }
 
+/// Tallest the launcher can get (logical px) and the extra margin captured around it for the blur.
+const SNAP_H: f64 = 540.0;
+
+/// Grabs the screen behind a window before it appears and hands it to that window's page, which draws the glass.
+/// `max_h` is the tallest the window can become, in logical px.
+pub(crate) fn send_backdrop(win: &WebviewWindow, max_h: f64) {
+    let (Ok(pos), Ok(size)) = (win.outer_position(), win.outer_size()) else { return };
+    let s = win.scale_factor().unwrap_or(1.0);
+    if let Some(p) = snap::payload(s, pos.x, pos.y, size.width as i32, (max_h * s).round() as i32, 40.0) {
+        let _ = win.emit("backdrop", p);
+    }
+}
+
 pub(crate) fn show(win: &WebviewWindow) {
     place(win);
+    send_backdrop(win, SNAP_H);
     let _ = win.show();
     let _ = win.set_focus();
 }
@@ -78,15 +93,14 @@ pub fn run() {
             let win = app.get_webview_window("main").expect("main window missing");
 
             // Frosted-glass backdrop (Windows 11). Failure only costs the blur, never the launcher.
-            #[cfg(windows)]
-            let _ = window_vibrancy::apply_acrylic(&win, Some((20, 20, 24, 110)));
 
             // Close the launcher whenever it loses focus, like Spotlight.
             let w = win.clone();
-            win.on_window_event(move |e| {
-                if let WindowEvent::Focused(false) = e {
+            win.on_window_event(move |e| match e {
+                WindowEvent::Focused(false) => {
                     let _ = w.hide();
                 }
+                _ => {}
             });
 
             // Alt+Space. PowerToys Run uses it too, so a clash must not crash the app.

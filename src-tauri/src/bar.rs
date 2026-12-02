@@ -13,6 +13,8 @@ use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, State};
 pub const BAR_HEIGHT: f64 = 28.0;
 /// Width of the menu popup (matches the "menu" window in tauri.conf.json).
 const MENU_WIDTH: f64 = 250.0;
+/// Tallest menu (logical px), used to size the screen snapshot behind it.
+const MENU_MAX_H: f64 = 330.0;
 
 #[derive(Clone, Serialize, Default, PartialEq)]
 pub struct Battery {
@@ -207,6 +209,7 @@ pub fn show_menu(app: AppHandle, state: State<'_, BarState>, kind: String, x: f6
     let px = ((x * scale).round() as i32).min(screen_w - width).max(0);
     let _ = win.set_position(PhysicalPosition::new(px, (BAR_HEIGHT * scale).round() as i32));
     let _ = app.emit_to("menu", "menu-open", menu_items(&kind, &state));
+    crate::send_backdrop(&win, MENU_MAX_H);
     let _ = win.show();
     let _ = win.set_focus();
     Ok(())
@@ -295,8 +298,6 @@ pub fn start(app: &AppHandle) {
         }
     }
     if let Some(menu) = app.get_webview_window("menu") {
-        #[cfg(windows)]
-        let _ = window_vibrancy::apply_acrylic(&menu, Some((20, 20, 24, 110)));
         // Close the menu when it loses focus, and remember which one, so a click on its own button can toggle it.
         let a = app.clone();
         let w = menu.clone();

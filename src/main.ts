@@ -1,11 +1,12 @@
 import { invoke } from "@tauri-apps/api/core";
+import { useBackdrop } from "./glass.ts";
 import { getCurrentWindow, LogicalSize } from "@tauri-apps/api/window";
 import { calculate, formatResult } from "./calc.ts";
 import { convertCurrency, convertUnits, currencyCode, describe, parseConversion } from "./convert.ts";
 import "./styles.css";
 
 // kind is the grey label on the right. Exactly one of id (app), path (file or folder) or copy (calculator) is set.
-type Item = { name: string; kind: string; id?: string; path?: string; folder?: boolean; copy?: string; glyph?: string; uri?: string; keywords?: string; web?: string; cmd?: string; danger?: boolean };
+type Item = { name: string; expr?: string; kind: string; id?: string; path?: string; folder?: boolean; copy?: string; glyph?: string; uri?: string; keywords?: string; web?: string; cmd?: string; danger?: boolean };
 
 // Only used in the Mac browser preview, where there is no Rust side to ask.
 const PREVIEW_ITEMS: Item[] = [
@@ -49,6 +50,9 @@ if (!inTauri) document.body.classList.add("browser");
 const input = document.querySelector<HTMLInputElement>("#q")!;
 const list = document.querySelector<HTMLUListElement>("#results")!;
 const card = document.querySelector<HTMLElement>("#card")!;
+const typed = document.querySelector<HTMLElement>("#typed")!;
+const ghost = document.querySelector<HTMLElement>("#ghost")!;
+const calcIcon = document.querySelector<SVGElement>("#calcicon")!;
 
 let items: Item[] = inTauri ? [] : PREVIEW_ITEMS;
 let settings: Item[] = inTauri ? [] : PREVIEW_SETTINGS;
@@ -89,7 +93,7 @@ function search(query: string, list: Item[] = items): Item[] {
 function compose(query: string): Item[] {
   const out: Item[] = [];
   const v = calculate(query);
-  if (v !== null) out.push({ name: formatResult(v), kind: "Copy result", copy: String(parseFloat(v.toPrecision(12))) });
+  if (v !== null) out.push({ name: formatResult(v), kind: "Copy result", copy: String(parseFloat(v.toPrecision(12))), expr: query.trim() });
   out.push(...convHit);
   out.push(...search(query).slice(0, 4));
   if (query.trim().length >= 2) out.push(...search(query, commands).slice(0, 2));
@@ -142,7 +146,7 @@ function refreshKeepingSelection() {
 
 function convItem(r: { value: number; label: string }): Item {
   const d = describe(r);
-  return { name: d.name, kind: "Copy result", copy: d.copy, glyph: "\u21c4" };
+  return { name: d.name, kind: "Copy result", copy: d.copy, glyph: "\u21c4", expr: input.value.trim() };
 }
 
 /** Units answer at once; currency needs the rates, so its row appears when they arrive. */
@@ -209,12 +213,44 @@ function iconFor(item: Item): HTMLElement {
 }
 
 function render() {
+  card.classList.toggle("open", shown.length > 0);
+  const top = shown[0];
+  const answer = top?.copy !== undefined ? top.name : "";
+  typed.textContent = input.value;
+  ghost.textContent = answer ? `= ${answer}` : "";
+  calcIcon.toggleAttribute("hidden", !answer);
   if (armed && shown[sel]?.cmd !== armed) armed = null; // moving off the row cancels the confirmation
   list.replaceChildren(
     ...shown.map((item, i) => {
       const li = document.createElement("li");
       li.setAttribute("role", "option");
       li.className = i === sel ? "sel" : "";
+      if (item.copy !== undefined) {
+        // Answer card: the question small on top, the answer big, a copy button on the right.
+        li.classList.add("calc");
+        const label = document.createElement("div");
+        label.className = "calc-q";
+        label.textContent = `${item.expr ?? input.value.trim()} =`;
+        const value = document.createElement("div");
+        value.className = "calc-a";
+        value.textContent = item.name;
+        const text = document.createElement("div");
+        text.className = "calc-text";
+        text.append(label, value);
+        const btn = document.createElement("span");
+        btn.className = "copybtn";
+        btn.innerHTML =
+          '<svg viewBox="0 0 24 24"><rect x="8" y="3" width="11" height="14" rx="2.5" /><path d="M5 8v10a3 3 0 0 0 3 3h8" /></svg>';
+        li.append(text, btn);
+        li.addEventListener("mousemove", () => {
+          if (sel !== i) {
+            sel = i;
+            render();
+          }
+        });
+        li.addEventListener("click", () => launch(item));
+        return li;
+      }
 
       const name = document.createElement("span");
       name.className = "name";
@@ -337,9 +373,13 @@ if (inTauri) {
   new ResizeObserver(() => {
     void win.setSize(new LogicalSize(WIDTH, Math.ceil(card.offsetHeight)));
   }).observe(card);
+  useBackdrop(card);
   void win.onFocusChanged(({ payload: focused }) => {
     if (focused) {
       reset();
+      card.classList.remove("pop");
+      void card.offsetWidth; // restart the animation
+      card.classList.add("pop");
       void loadApps();
     }
   });

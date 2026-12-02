@@ -4,6 +4,7 @@
   --tint: rgba(255, 255, 255, 0.45);
   --hairline: rgba(0, 0, 0, 0.1);
   --accent: #0a84ff;
+  --rim: rgba(255, 255, 255, 0.7);
   --font: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
 }
 
@@ -11,8 +12,9 @@
   :root {
     --text: #f5f5f7;
     --muted: rgba(245, 245, 247, 0.55);
-    --tint: rgba(30, 30, 34, 0.35);
-    --hairline: rgba(255, 255, 255, 0.12);
+    --tint: rgba(28, 28, 32, 0.42);
+    --hairline: rgba(255, 255, 255, 0.1);
+    --rim: rgba(255, 255, 255, 0.14);
   }
 }
 
@@ -31,8 +33,59 @@ body {
 }
 
 #card {
+  --text: #f5f5f7;
+  --muted: rgba(245, 245, 247, 0.62);
+  --hairline: rgba(255, 255, 255, 0.16);
+  position: relative;
   width: 100vw;
-  background: var(--tint);
+  overflow: hidden;
+  border-radius: 36px; /* a full pill while only the search field shows */
+  color: var(--text);
+  transform-origin: 50% 0;
+  transition: border-radius 160ms ease-out;
+}
+#card.open {
+  border-radius: 28px;
+}
+#card > * {
+  position: relative;
+  z-index: 1;
+}
+
+/* Liquid glass: a blurred, saturated copy of the screen behind the window (sent from Rust), aligned 1:1. */
+#card::before {
+  content: "";
+  position: absolute;
+  inset: calc(-1 * var(--m, 40px));
+  background: var(--snap) 0 0 / var(--sw, 100%) var(--sh, 100%) no-repeat, #2a2a36;
+  filter: blur(30px) saturate(1.9) brightness(0.9);
+}
+/* Tint, soft sheen and the bright rim that makes the edge read as glass. */
+#card::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.03) 45%, rgba(10, 10, 24, 0.22));
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.26), inset 0 1.5px 1px rgba(255, 255, 255, 0.4),
+    inset 0 -1px 1px rgba(255, 255, 255, 0.1);
+}
+
+/* Replayed each time the launcher is shown (see main.ts). */
+#card.pop {
+  animation: pop 200ms cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+@keyframes pop {
+  from {
+    opacity: 0;
+    transform: scale(0.97) translateY(-6px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #card.pop {
+    animation: none;
+  }
 }
 
 .search {
@@ -40,16 +93,98 @@ body {
   align-items: center;
   gap: 14px;
   height: 76px;
-  padding: 0 22px;
+  padding: 0 28px;
 }
 
 .glass {
-  width: 26px;
-  height: 26px;
+  width: 24px;
+  height: 24px;
   flex: none;
   fill: none;
   stroke: var(--muted);
-  stroke-width: 2;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+}
+
+/* The input sits under an invisible copy of its own text, so "= 10" can be drawn right after what was typed. */
+.field {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+}
+#mirror {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  pointer-events: none;
+  white-space: pre;
+  overflow: hidden;
+  font-size: 26px;
+  font-weight: 300;
+  letter-spacing: -0.01em;
+}
+#typed {
+  visibility: hidden;
+}
+#ghost:not(:empty) {
+  margin-left: 6px;
+  padding: 0 12px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.2);
+  color: var(--muted);
+}
+#calcicon {
+  width: 38px;
+  height: 38px;
+  flex: none;
+}
+#calcicon[hidden] {
+  display: none;
+}
+
+#results li.calc {
+  height: 84px;
+  padding: 0 22px;
+  border-radius: 20px;
+  background: rgba(255, 255, 255, 0.12);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.3), 0 1px 0 rgba(255, 255, 255, 0.05);
+  color: var(--text);
+}
+#results li.calc.sel {
+  background: rgba(255, 255, 255, 0.18);
+}
+.calc-text {
+  flex: 1;
+  min-width: 0;
+}
+.calc-q {
+  font-size: 14px;
+  color: var(--muted);
+}
+.calc-a {
+  font-size: 32px;
+  line-height: 1.15;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.copybtn {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.22);
+  display: grid;
+  place-items: center;
+}
+.copybtn svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: #fff;
+  stroke-width: 1.8;
+  stroke-linejoin: round;
   stroke-linecap: round;
 }
 
@@ -60,8 +195,9 @@ body {
   outline: 0;
   background: transparent;
   font: inherit;
-  font-size: 24px;
+  font-size: 26px;
   font-weight: 300;
+  letter-spacing: -0.01em;
   color: var(--text);
   caret-color: var(--accent);
   user-select: text;
@@ -86,11 +222,12 @@ body {
   display: flex;
   align-items: center;
   gap: 12px;
-  height: 46px;
+  height: 48px;
   padding: 0 12px;
-  margin-top: 4px;
-  border-radius: 10px;
+  margin-top: 2px;
+  border-radius: 12px;
   font-size: 15px;
+  transition: background 90ms ease-out;
 }
 
 #results li:first-child {
@@ -98,15 +235,16 @@ body {
 }
 
 #results li.sel {
-  background: var(--accent);
+  background: linear-gradient(180deg, #2b93ff, var(--accent));
   color: #fff;
+  box-shadow: 0 1px 6px rgba(10, 132, 255, 0.35);
 }
 
 .icon {
-  width: 28px;
-  height: 28px;
+  width: 30px;
+  height: 30px;
   flex: none;
-  border-radius: 7px;
+  border-radius: 8px;
   display: grid;
   place-items: center;
   font-size: 14px;
@@ -171,6 +309,7 @@ img.icon {
 
 .kind {
   font-size: 12px;
+  letter-spacing: 0.01em;
   color: var(--muted);
 }
 

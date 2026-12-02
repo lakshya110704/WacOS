@@ -17,6 +17,7 @@ body {
   user-select: none;
   font-family: var(--font);
   font-size: 13px;
+  font-weight: 500;
   color: var(--text);
 }
 
@@ -34,7 +35,8 @@ body.browser #bar {
   align-items: center;
   justify-content: space-between;
   padding: 0 8px;
-  background: transparent;
+  background: linear-gradient(rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.07));
+  box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.18);
   text-shadow: 0 0 3px rgba(0, 0, 0, 0.6); /* stays readable on bright wallpapers */
 }
 
@@ -51,8 +53,9 @@ body.browser #bar {
   height: 22px;
   padding: 0 8px;
   border: 0;
-  border-radius: 5px;
+  border-radius: 6px;
   background: none;
+  transition: background 80ms ease-out;
   color: inherit;
   font: inherit;
   cursor: default;
@@ -63,6 +66,7 @@ button.item:hover {
 
 .app {
   font-weight: 700;
+  letter-spacing: 0.005em;
 }
 
 .logo svg {

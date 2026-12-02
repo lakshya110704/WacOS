@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow, LogicalSize } from "@tauri-apps/api/window";
+import { useBackdrop } from "./glass.ts";
 import "./menu.css";
 
 type Entry = { id: string; label: string; danger: boolean; separator: boolean; disabled: boolean };
@@ -68,15 +69,19 @@ window.addEventListener("keydown", (e) => {
 });
 
 if (inTauri) {
+  useBackdrop(list);
   void listen<Entry[]>("menu-open", (e) => {
     entries = e.payload;
     active = -1;
     armed = -1;
+    list.style.animation = "none";
+    void list.offsetWidth; // restart the drop-in animation
+    list.style.animation = "";
     render();
   });
   // The native window follows the list height, like the launcher.
   new ResizeObserver(() => {
-    void getCurrentWindow().setSize(new LogicalSize(250, Math.ceil(list.getBoundingClientRect().height)));
+    void getCurrentWindow().setSize(new LogicalSize(250, list.offsetHeight));
   }).observe(list);
 } else {
   entries = [
