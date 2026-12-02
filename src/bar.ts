@@ -7,6 +7,7 @@ type Status = {
   battery: { percent: number; charging: boolean } | null;
   net: string; // "wifi" | "ethernet" | "offline"
   bluetooth: boolean | null; // null: no Bluetooth radio
+  deskflow: boolean | null; // null: Deskflow not installed
 };
 
 const inTauri = "__TAURI_INTERNALS__" in window;
@@ -26,6 +27,8 @@ const ICONS = {
     '<svg viewBox="0 0 24 24" class="icon"><rect x="4" y="5" width="16" height="9" rx="1.5" /><path d="M8 14v4M12 14v4M16 14v4M8 9v1M12 9v1M16 9v1" /></svg>',
   offline:
     '<svg viewBox="0 0 24 24" class="icon" style="opacity:.5"><path d="M2 9a15 15 0 0 1 20 0M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0M3 3l18 18" /></svg>',
+  deskflow: (on: boolean) =>
+    `<svg viewBox="0 0 24 24" class="icon" style="opacity:${on ? 1 : 0.45}"><rect x="2" y="7" width="20" height="10" rx="2.5" /><path d="M6 11h.01M10 11h.01M14 11h.01M18 11h.01M7.5 14h9" /></svg>`,
   search: '<svg viewBox="0 0 24 24" class="icon"><circle cx="10.5" cy="10.5" r="6" /><path d="m15 15 6 6" /></svg>',
   control:
     '<svg viewBox="0 0 24 24" class="icon"><rect x="3" y="4" width="18" height="7" rx="3.5" /><circle class="solid" cx="16.5" cy="7.5" r="2" /><rect x="3" y="13" width="18" height="7" rx="3.5" /><circle class="solid" cx="7.5" cy="16.5" r="2" /></svg>',
@@ -37,7 +40,7 @@ const ICONS = {
 
 logo.innerHTML = ICONS.logo;
 
-let status: Status = { app: "Desktop", battery: null, net: "offline", bluetooth: null };
+let status: Status = { app: "Desktop", battery: null, net: "offline", bluetooth: null, deskflow: null };
 
 function button(html: string, label: string, onClick?: (el: HTMLElement) => void): HTMLElement {
   const el = document.createElement(onClick ? "button" : "div");
@@ -67,6 +70,11 @@ appName.addEventListener("click", () => openMenu("app", appName));
 function render() {
   appName.textContent = status.app;
   const items: HTMLElement[] = [];
+  if (status.deskflow !== null) {
+    const el = button(ICONS.deskflow(status.deskflow), "Mac control", () => inTauri && invoke("toggle_deskflow"));
+    el.title = status.deskflow ? "Mac can control this PC (click for Gaming Mode)" : "Gaming Mode: Mac control off (click to turn on)";
+    items.push(el);
+  }
   if (status.bluetooth !== null) items.push(button(ICONS.bluetooth(status.bluetooth), "Bluetooth", (el) => openMenu("bluetooth", el)));
   if (status.battery) {
     const b = status.battery;
@@ -94,6 +102,6 @@ if (inTauri) {
   });
 } else {
   // Mac browser preview: made-up values.
-  status = { app: "Claude", battery: { percent: 76, charging: true }, net: "wifi", bluetooth: true };
+  status = { app: "Claude", battery: { percent: 76, charging: true }, net: "wifi", bluetooth: true, deskflow: true };
 }
 render();

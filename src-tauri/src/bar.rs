@@ -32,6 +32,8 @@ pub struct Status {
     pub net: String,
     /// None when there is no Bluetooth radio.
     pub bluetooth: Option<bool>,
+    /// Whether the Deskflow client runs, so the Mac can control this PC. None when Deskflow is not installed.
+    pub deskflow: Option<bool>,
 }
 
 #[derive(Default)]
@@ -61,6 +63,64 @@ pub struct Front {
 #[tauri::command]
 pub fn get_status(state: State<'_, BarState>) -> Status {
     state.status.lock().unwrap().clone()
+}
+
+/// Where Deskflow lives on the home PC.
+/// shortcut: hard-coded to this PC's portable install, make it a setting if it moves.
+#[cfg(windows)]
+const DESKFLOW_DIR: &str = r"C:\Tools\Deskflow\deskflow-1.27.0-win-x64-portable";
+
+fn deskflow_now() -> Option<bool> {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        if !std::path::Path::new(DESKFLOW_DIR).exists() {
+            return None;
+        }
+        let out = std::process::Command::new("tasklist")
+            .args(["/fi", "imagename eq deskflow-core.exe", "/nh"])
+            .creation_flags(0x0800_0000)
+            .output()
+            .ok()?;
+        Some(String::from_utf8_lossy(&out.stdout).to_lowercase().contains("deskflow-core.exe"))
+    }
+    #[cfg(not(windows))]
+    None
+}
+
+/// Top bar button: turns Deskflow on or off here, which decides whether the Mac can control this PC
+/// (Gaming Mode = off, Productivity Mode = on). The Mac's own server is switched separately.
+#[tauri::command]
+pub fn toggle_deskflow(app: AppHandle) -> Result<(), String> {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const NO_WINDOW: u32 = 0x0800_0000;
+        let on = deskflow_now().ok_or("Deskflow is not installed")?;
+        if on {
+            for image in ["deskflow-core.exe", "deskflow.exe"] {
+                let _ = std::process::Command::new("taskkill")
+                    .args(["/f", "/im", image])
+                    .creation_flags(NO_WINDOW)
+                    .status();
+            }
+        } else {
+            // Same start as the Productivity Mode script: the background client, no window.
+            std::process::Command::new(format!("{DESKFLOW_DIR}\\deskflow-core.exe"))
+                .args(["client", "--settings", &format!("{DESKFLOW_DIR}\\settings\\Deskflow.conf")])
+                .current_dir(DESKFLOW_DIR)
+                .creation_flags(NO_WINDOW)
+                .spawn()
+                .map_err(|e| e.to_string())?;
+        }
+        publish(&app, |s| s.deskflow = Some(!on));
+        Ok(())
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = app;
+        Err("Windows only".into())
+    }
 }
 
 #[tauri::command]
@@ -354,7 +414,9 @@ fn spawn_threads(app: AppHandle) {
             let battery = battery_now();
             let net = net_now();
             let bt = bluetooth_now();
+            let df = deskflow_now();
             publish(&app, |s| {
+                s.deskflow = df;
                 s.battery = battery;
                 s.net = net;
                 s.bluetooth = bt;

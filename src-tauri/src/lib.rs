@@ -75,6 +75,7 @@ pub fn run() {
             bar::get_status,
             bar::show_launcher,
             bar::show_menu,
+            bar::toggle_deskflow,
             dock::dock_menu,
             dock::dock_pin,
             dock::dock_move,
