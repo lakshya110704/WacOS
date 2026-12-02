@@ -98,6 +98,15 @@ pub fn dock_move(key: String, index: usize, state: State<'_, Dock>) {
     });
 }
 
+/// Shows the dock again after the startup splash kept it hidden.
+pub fn reveal(app: &AppHandle) {
+    #[cfg(windows)]
+    if let Some(win) = app.get_webview_window("dock") {
+        imp::reposition(&win);
+    }
+    let _ = app;
+}
+
 /// Removes a pin (a tile dragged off the dock). The key of a pinned item is its pin target.
 #[tauri::command]
 pub fn dock_unpin(key: String, state: State<'_, Dock>) {
@@ -643,7 +652,7 @@ mod imp {
     /// into a never-activated popup made Windows paint a stray title strip over it after the first click.
     pub fn fit(win: &WebviewWindow, w: f64, h: f64) {
         LAST.store(((w.round() as u64) << 32) | h.round() as u64, std::sync::atomic::Ordering::Relaxed);
-        if EXPANDED.load(std::sync::atomic::Ordering::Relaxed) {
+        if EXPANDED.load(std::sync::atomic::Ordering::Relaxed) || crate::splash::covering() {
             return;
         }
         let Ok(raw) = win.hwnd() else { return };
