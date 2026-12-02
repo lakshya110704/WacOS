@@ -359,7 +359,7 @@ mod imp {
             UI::{
                 Shell::{IShellLinkW, ShellLink},
                 WindowsAndMessaging::{
-                    EnumWindows, GetWindow, GetWindowLongPtrW, GetWindowThreadProcessId, IsIconic, IsWindow,
+                    EnumWindows, GetWindow, GetWindowLongPtrW, GetWindowRect, GetWindowThreadProcessId, IsIconic, IsWindow,
                     IsWindowVisible, SetForegroundWindow, SetWindowPos, ShowWindow, SystemParametersInfoW,
                     GWL_EXSTYLE, GW_OWNER, HWND_TOPMOST, SPI_GETWORKAREA, SWP_NOACTIVATE, SWP_SHOWWINDOW,
                     SW_RESTORE, WS_EX_APPWINDOW, WS_EX_TOOLWINDOW,
@@ -476,6 +476,20 @@ mod imp {
                 format!("__{}\\", publisher.to_lowercase()),
             );
             return Some((item, m));
+        }
+        // A Store app pinned by its versioned exe path (a dropped file): use its Start entry, which has a proper
+        // icon and survives updates.
+        let lower = target.to_lowercase();
+        if let Some(rest) = lower.split("\\windowsapps\\").nth(1) {
+            let folder = rest.split('\\').next().unwrap_or("");
+            if let (Some((name, _)), Some((_, publisher))) = (folder.split_once('_'), folder.split_once("__")) {
+                let prefix = format!("{name}_{publisher}!");
+                if let Some(app) = apps.iter().find(|a| a.id.to_lowercase().starts_with(&prefix)) {
+                    let (mut it, m) = resolve(&format!("shell:AppsFolder\\{}", app.id), apps)?;
+                    it.key = target.to_string();
+                    return Some((it, m));
+                }
+            }
         }
         let path = Path::new(target);
         if !path.exists() {
@@ -645,6 +659,14 @@ mod imp {
             }
             let x = (wa.left + wa.right - pw) / 2;
             let y = wa.bottom - ph - (8.0 * s).round() as i32;
+            // Re-placing an unchanged window every tick closed the right-click menu the moment it opened.
+            let mut cur = RECT::default();
+            if GetWindowRect(hwnd, &mut cur).is_ok()
+                && (cur.left, cur.top, cur.right - cur.left, cur.bottom - cur.top) == (x, y, pw, ph)
+                && IsWindowVisible(hwnd).as_bool()
+            {
+                return;
+            }
             let _ = SetWindowPos(
                 hwnd,
                 Some(HWND_TOPMOST),

@@ -111,6 +111,7 @@ function tile(it: Item): HTMLElement {
     e.preventDefault();
     if (inTauri) void invoke("dock_menu", { key: it.key });
   });
+  b.dataset.key = it.key;
   b.title = it.name;
   const src = icons.get(it.key);
   if (src) {
@@ -140,6 +141,9 @@ function sep(): HTMLElement {
 }
 
 function render() {
+  // Tiles slide to their new places and new ones grow in, so adding or removing makes or closes a gap smoothly.
+  const before = new Map<string, number>();
+  for (const t of dock.querySelectorAll<HTMLElement>(".tile")) before.set(t.dataset.key!, t.getBoundingClientRect().left);
   const trash = tile({ key: "trash", name: "Recycle Bin", pinned: false, running: false });
   dock.replaceChildren(
     ...items.filter((i) => i.pinned).map(tile),
@@ -147,6 +151,17 @@ function render() {
     ...items.filter((i) => !i.pinned).map(tile),
     trash,
   );
+  if (before.size === 0) return;
+  for (const t of dock.querySelectorAll<HTMLElement>(".tile")) {
+    const old = before.get(t.dataset.key!);
+    const opts = { duration: 220, easing: "ease-out" };
+    if (old === undefined) {
+      t.animate([{ transform: "scale(0.3)", opacity: 0 }, { transform: "none", opacity: 1 }], opts);
+    } else {
+      const dx = old - t.getBoundingClientRect().left;
+      if (Math.abs(dx) > 1) t.animate([{ transform: `translateX(${dx}px)` }, { transform: "none" }], opts);
+    }
+  }
 }
 
 if (inTauri) {
