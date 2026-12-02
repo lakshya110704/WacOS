@@ -546,8 +546,25 @@ mod imp {
         BOOL(1)
     }
 
+    /// Process of the real app inside an ApplicationFrameHost window (its "Windows.UI.Core.CoreWindow" child).
+    fn core_window_pid(frame: HWND) -> Option<u32> {
+        use windows::Win32::UI::WindowsAndMessaging::EnumChildWindows;
+        unsafe extern "system" fn each(h: HWND, l: LPARAM) -> BOOL {
+            let out = unsafe { &mut *(l.0 as *mut u32) };
+            if class_name(h) == "Windows.UI.Core.CoreWindow" {
+                unsafe { GetWindowThreadProcessId(h, Some(out)) };
+                return BOOL(0);
+            }
+            BOOL(1)
+        }
+        let mut pid = 0u32;
+        unsafe {
+            let _ = EnumChildWindows(Some(frame), Some(each), LPARAM(&mut pid as *mut u32 as isize));
+        }
+        (pid != 0).then_some(pid)
+    }
+
     /// (lowercase exe path, exe path, topmost window) per running app, topmost app first.
-    /// shortcut: Store apps (hosted in ApplicationFrameHost) are left out, their real exe is not on the window.
     pub fn running() -> Vec<(String, String, isize)> {
         let mut wins: Vec<HWND> = Vec::new();
         unsafe {
@@ -561,9 +578,19 @@ mod imp {
             if pid == 0 || pid == me {
                 continue;
             }
-            let Some(path) = process_path(pid) else { continue };
-            let lower = path.to_lowercase();
-            if lower.ends_with("applicationframehost.exe") || out.iter().any(|o| o.0 == lower) {
+            let Some(mut path) = process_path(pid) else { continue };
+            let mut lower = path.to_lowercase();
+            // A Store app's frame window belongs to ApplicationFrameHost; the app itself owns a child window.
+            if lower.ends_with("applicationframehost.exe") {
+                match core_window_pid(h).and_then(process_path) {
+                    Some(real) => {
+                        path = real;
+                        lower = path.to_lowercase();
+                    }
+                    None => continue,
+                }
+            }
+            if out.iter().any(|o| o.0 == lower) {
                 continue;
             }
             out.push((lower, path, h.0 as isize));

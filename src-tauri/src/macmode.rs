@@ -1,7 +1,7 @@
 //! Mac-style shortcuts for keys that arrive from the Mac through Deskflow.
 //! Deskflow is set to send the Mac's Cmd key as Ctrl (modifierSuper=ctrl in its config), so Cmd+C, V, X, A and Z
 //! already work as copy, paste, cut, select all and undo. A low-level keyboard hook adds what Windows has no
-//! Ctrl shortcut for: Cmd+Space (launcher), Cmd+Shift+3 (full screenshot), 4 (region) and 5 (Snipping Tool). Screenshots are saved and get a thumbnail (shot.rs).
+//! Ctrl shortcut for: Cmd+Space (launcher), Cmd+Tab (app switcher), Cmd+Q (quit the front app), Cmd+Shift+3 (full screenshot), 4 (region) and 5 (Snipping Tool). Screenshots are saved and get a thumbnail (shot.rs).
 //! Only keys Deskflow injected are touched; the PC's own keyboard keeps its normal shortcuts (Alt+Space).
 //! Windows only.
 
@@ -20,10 +20,11 @@ pub fn start(app: AppHandle) {
 #[cfg(windows)]
 mod imp {
     use super::APP;
-    use std::{mem::size_of, sync::Mutex};
+    use std::{mem::size_of, sync::{atomic::{AtomicBool, Ordering}, Mutex}};
     use tauri::Manager;
+    use windows::core::BOOL;
     use windows::Win32::{
-        Foundation::{LPARAM, LRESULT, WPARAM},
+        Foundation::{HWND, LPARAM, LRESULT, WPARAM},
         UI::{
             Input::KeyboardAndMouse::{
                 GetAsyncKeyState, SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYBD_EVENT_FLAGS,
@@ -31,7 +32,8 @@ mod imp {
                 VK_RSHIFT, VK_RWIN, VK_SHIFT,
             },
             WindowsAndMessaging::{
-                CallNextHookEx, GetMessageW, SetWindowsHookExW, KBDLLHOOKSTRUCT, MSG, WH_KEYBOARD_LL, WM_KEYDOWN,
+                CallNextHookEx, EnumWindows, GetForegroundWindow, GetMessageW, GetWindowThreadProcessId, IsWindowVisible,
+                PostMessageW, SetWindowsHookExW, WM_CLOSE, KBDLLHOOKSTRUCT, MSG, WH_KEYBOARD_LL, WM_KEYDOWN,
                 WM_KEYUP, WM_SYSKEYDOWN, WM_SYSKEYUP,
             },
         },
@@ -43,6 +45,8 @@ mod imp {
     
     /// Keys whose key-down we swallowed: their key-up is swallowed too.
     static HELD: Mutex<Vec<u32>> = Mutex::new(Vec::new());
+    /// True while a Cmd+Tab switcher is open: Windows' Alt is held for it until Cmd is let go.
+    static SWITCHER: AtomicBool = AtomicBool::new(false);
 
     pub fn run() {
         unsafe {
@@ -67,6 +71,10 @@ mod imp {
                 let msg = w.0 as u32;
                 let mut held = HELD.lock().unwrap();
                 if matches!(msg, WM_KEYUP | WM_SYSKEYUP) {
+                    // Cmd released: close the switcher by releasing the Alt held for it.
+                    if matches!(k.vkCode, 0x11 | 0xA2 | 0xA3) && SWITCHER.swap(false, Ordering::Relaxed) {
+                        send(&[key(VK_LMENU.0, true)]);
+                    }
                     if let Some(i) = held.iter().position(|v| *v == k.vkCode) {
                         held.remove(i);
                         return LRESULT(1);
@@ -75,8 +83,17 @@ mod imp {
                     if held.contains(&k.vkCode) {
                         return LRESULT(1); // auto-repeat of a swallowed key
                     }
+                    // Another Tab while the switcher is open: next app.
+                    if k.vkCode == 0x09 && SWITCHER.load(Ordering::Relaxed) {
+                        held.push(k.vkCode);
+                        send(&[key(0x09, false), key(0x09, true)]);
+                        return LRESULT(1);
+                    }
                     if let Some(action) = shortcut(k.vkCode) {
                         held.push(k.vkCode);
+                        if matches!(action, Action::Switcher) {
+                            SWITCHER.store(true, Ordering::Relaxed);
+                        }
                         std::thread::spawn(move || run_action(action));
                         return LRESULT(1);
                     }
@@ -93,6 +110,8 @@ mod imp {
         Region,
         SnippingTool,
         LineDelete,
+        Switcher,
+        QuitApp,
         LineEdge(u16),
         WordDelete,
     }
@@ -109,6 +128,8 @@ mod imp {
         match (vk, down(VK_SHIFT)) {
             (0x20, false) => Some(Action::Launcher),
             (0x08, false) => Some(Action::LineDelete),
+            (0x09, _) => Some(Action::Switcher), // Cmd+Tab -> Alt+Tab
+            (0x51, false) => Some(Action::QuitApp), // Cmd+Q
             (0x25, _) => Some(Action::LineEdge(0x24)), // Cmd+Left -> Home
             (0x27, _) => Some(Action::LineEdge(0x23)), // Cmd+Right -> End
             (0x33, true) => Some(Action::Screenshot),
@@ -179,6 +200,11 @@ mod imp {
                 // Cmd+Backspace: delete to the start of the line (Ctrl is released so Shift+Home is a plain selection).
                 send(&[key(VK_LCONTROL.0, true), key(VK_RCONTROL.0, true), key(VK_LSHIFT.0, false), key(0x24, false), key(0x24, true), key(VK_LSHIFT.0, true), key(0x2E, false), key(0x2E, true), key(VK_LCONTROL.0, false)]);
             }
+            Action::Switcher => {
+                // Ctrl (the Cmd) must not be down with Alt+Tab, or Windows opens its sticky Ctrl+Alt+Tab view.
+                send(&[key(VK_LCONTROL.0, true), key(VK_RCONTROL.0, true), key(VK_LMENU.0, false), key(0x09, false), key(0x09, true)]);
+            }
+            Action::QuitApp => quit_front_app(),
             Action::LineEdge(vk) => {
                 // Shift stays as the user holds it, so Cmd+Shift+Left selects to the line start.
                 send(&[key(VK_LCONTROL.0, true), key(VK_RCONTROL.0, true), key(vk, false), key(vk, true), key(VK_LCONTROL.0, false)]);
@@ -194,6 +220,38 @@ mod imp {
                     .creation_flags(0x0800_0000)
                     .spawn();
             }
+        }
+    }
+
+    /// Cmd+Q: asks every window of the front app to close (the app may still ask to save). Leaves WacOS and the
+    /// desktop shell alone; for Explorer only the front window closes.
+    fn quit_front_app() {
+        unsafe {
+            let fg = GetForegroundWindow();
+            let mut pid = 0u32;
+            GetWindowThreadProcessId(fg, Some(&mut pid));
+            if pid == 0 || pid == std::process::id() {
+                return;
+            }
+            let path = crate::bar::win_impl::process_path(pid).unwrap_or_default().to_lowercase();
+            let class = crate::bar::win_impl::class_name(fg);
+            if matches!(class.as_str(), "Progman" | "WorkerW" | "Shell_TrayWnd") {
+                return;
+            }
+            if path.ends_with("\\explorer.exe") {
+                let _ = PostMessageW(Some(fg), WM_CLOSE, WPARAM(0), LPARAM(0));
+                return;
+            }
+            unsafe extern "system" fn each(h: HWND, l: LPARAM) -> BOOL {
+                let want = *(l.0 as *const u32);
+                let mut pid = 0u32;
+                GetWindowThreadProcessId(h, Some(&mut pid));
+                if pid == want && IsWindowVisible(h).as_bool() {
+                    let _ = PostMessageW(Some(h), WM_CLOSE, WPARAM(0), LPARAM(0));
+                }
+                BOOL(1)
+            }
+            let _ = EnumWindows(Some(each), LPARAM(&pid as *const u32 as isize));
         }
     }
 }
