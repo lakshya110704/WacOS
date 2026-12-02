@@ -36,6 +36,28 @@ function enableReorder(b: HTMLElement, it: Item) {
     let busy = false;
     let off = { x: 0, y: 0 }; // pointer position inside the tile
     b.setPointerCapture(e.pointerId);
+    let slot = null as HTMLElement | null; // the gap kept open in the dock for the lifted tile
+    const overDock = (ev: PointerEvent) => {
+      const d = dock.getBoundingClientRect();
+      return ev.clientX >= d.left - 30 && ev.clientX <= d.right + 30 && ev.clientY >= d.top - 40;
+    };
+    const indexAt = (ev: PointerEvent) =>
+      [...dock.querySelectorAll<HTMLElement>(".tile.pinned")].filter((t) => t !== b).filter((t) => {
+        const r = t.getBoundingClientRect();
+        return r.left + r.width / 2 < ev.clientX;
+      }).length;
+    /** Opens the gap at the pointer while it is over the dock and closes it once the tile is away; the others slide. */
+    const track = (ev: PointerEvent) => {
+      if (!slot) return;
+      const want = overDock(ev) ? indexAt(ev) : -1;
+      const others = [...dock.querySelectorAll<HTMLElement>(".tile.pinned")].filter((t) => t !== b);
+      const have = slot.isConnected ? others.filter((t) => t.compareDocumentPosition(slot!) & Node.DOCUMENT_POSITION_FOLLOWING).length : -1;
+      if (want === have) return;
+      flip(() => {
+        slot!.remove();
+        if (want >= 0) dock.insertBefore(slot!, others[want] ?? dock.querySelector(".sep"));
+      });
+    };
     const place = (ev: PointerEvent) => {
       b.style.left = `${ev.clientX - off.x}px`;
       b.style.top = `${ev.clientY - off.y}px`;
@@ -50,21 +72,24 @@ function enableReorder(b: HTMLElement, it: Item) {
         const sy = ev.screenY - ev.clientY;
         await invoke("dock_expand", { on: true });
         await new Promise((res) => setTimeout(res, 60));
-        const slot = b.getBoundingClientRect(); // still in the dock, now at its new position
+        const home = b.getBoundingClientRect(); // still in the dock, now at its new position
         const wasX = r.left + sx;
         const wasY = r.top + sy;
         void wasX; void wasY;
         document.body.classList.add("expanded");
-        const placeholder = document.createElement("span");
-        placeholder.className = "slot";
-        b.before(placeholder);
+        slot = document.createElement("span");
+        slot.className = "slot";
+        b.before(slot);
         b.classList.add("lifted");
         b.style.position = "fixed";
-        b.style.left = `${slot.left}px`;
-        b.style.top = `${slot.top}px`;
+        b.style.left = `${home.left}px`;
+        b.style.top = `${home.top}px`;
         busy = false;
       }
-      if (dragging && !busy) place(ev);
+      if (dragging && !busy) {
+        place(ev);
+        track(ev);
+      }
     };
     const up = async (ev: PointerEvent) => {
       b.removeEventListener("pointermove", move);
@@ -73,14 +98,10 @@ function enableReorder(b: HTMLElement, it: Item) {
       while (busy) await new Promise((res) => setTimeout(res, 10));
       justDragged = true;
       setTimeout(() => (justDragged = false), 0);
-      const d = dock.getBoundingClientRect();
-      const inDock = ev.clientX >= d.left - 20 && ev.clientX <= d.right + 20 && ev.clientY >= d.top - 40;
-      if (inDock) {
-        const others = [...dock.querySelectorAll<HTMLElement>(".tile.pinned")].filter((t) => t !== b);
-        const index = others.filter((t) => {
-          const r = t.getBoundingClientRect();
-          return r.left + r.width / 2 < ev.clientX;
-        }).length;
+      if (overDock(ev)) {
+        const index = slot?.isConnected
+          ? [...dock.querySelectorAll<HTMLElement>(".tile.pinned")].filter((t) => t !== b && t.compareDocumentPosition(slot!) & Node.DOCUMENT_POSITION_FOLLOWING).length
+          : indexAt(ev);
         const pinned = items.filter((i) => i.pinned && i !== it);
         pinned.splice(index, 0, it);
         items = [...pinned, ...items.filter((i) => !i.pinned)];
@@ -140,17 +161,11 @@ function sep(): HTMLElement {
   return s;
 }
 
-function render() {
-  // Tiles slide to their new places and new ones grow in, so adding or removing makes or closes a gap smoothly.
+/** Runs `change`, then slides tiles from where they were to where they are, and grows new ones in. */
+function flip(change: () => void) {
   const before = new Map<string, number>();
   for (const t of dock.querySelectorAll<HTMLElement>(".tile")) before.set(t.dataset.key!, t.getBoundingClientRect().left);
-  const trash = tile({ key: "trash", name: "Recycle Bin", pinned: false, running: false });
-  dock.replaceChildren(
-    ...items.filter((i) => i.pinned).map(tile),
-    sep(),
-    ...items.filter((i) => !i.pinned).map(tile),
-    trash,
-  );
+  change();
   if (before.size === 0) return;
   for (const t of dock.querySelectorAll<HTMLElement>(".tile")) {
     const old = before.get(t.dataset.key!);
@@ -162,6 +177,18 @@ function render() {
       if (Math.abs(dx) > 1) t.animate([{ transform: `translateX(${dx}px)` }, { transform: "none" }], opts);
     }
   }
+}
+
+function render() {
+  flip(() => {
+    const trash = tile({ key: "trash", name: "Recycle Bin", pinned: false, running: false });
+    dock.replaceChildren(
+      ...items.filter((i) => i.pinned).map(tile),
+      sep(),
+      ...items.filter((i) => !i.pinned).map(tile),
+      trash,
+    );
+  });
 }
 
 if (inTauri) {
