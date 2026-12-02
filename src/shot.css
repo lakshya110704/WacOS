@@ -15,5 +15,6 @@ body.browser { background: #1b1b26; height: 100vh; }
   touch-action: none;
 }
 #thumb.leaving { transform: translateX(120%); opacity: 0; transition: transform 200ms ease-in, opacity 200ms; }
-#img { display: block; border-radius: 9px; }
+/* Not draggable: dragging the picture starts the browser's own image drag and cancels our swipe. */
+#img { display: block; border-radius: 9px; pointer-events: none; -webkit-user-drag: none; }
 @keyframes slide-in { from { transform: translateX(120%); opacity: 0; } }

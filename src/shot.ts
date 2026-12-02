@@ -6,6 +6,7 @@ const inTauri = "__TAURI_INTERNALS__" in window;
 if (!inTauri) document.body.classList.add("browser");
 const thumb = document.querySelector<HTMLButtonElement>("#thumb")!;
 const img = document.querySelector<HTMLImageElement>("#img")!;
+img.draggable = false;
 
 const SHOW_MS = 6000;
 let timer = 0;
