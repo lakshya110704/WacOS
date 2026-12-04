@@ -33,7 +33,7 @@ mod imp {
             },
             WindowsAndMessaging::{
                 CallNextHookEx, EnumWindows, GetForegroundWindow, GetMessageW, GetWindowThreadProcessId, IsWindowVisible,
-                PostMessageW, SetWindowsHookExW, WM_CLOSE, KBDLLHOOKSTRUCT, MSG, WH_KEYBOARD_LL, WM_KEYDOWN,
+                PostMessageW, SetWindowsHookExW, ShowWindow, SW_MINIMIZE, WM_CLOSE, KBDLLHOOKSTRUCT, MSG, WH_KEYBOARD_LL, WM_KEYDOWN,
                 WM_KEYUP, WM_SYSKEYDOWN, WM_SYSKEYUP,
             },
         },
@@ -112,6 +112,8 @@ mod imp {
         LineDelete,
         Switcher,
         QuitApp,
+        CloseWindow,
+        Minimize,
         LineEdge(u16),
         WordDelete,
     }
@@ -130,6 +132,8 @@ mod imp {
             (0x08, false) => Some(Action::LineDelete),
             (0x09, _) => Some(Action::Switcher), // Cmd+Tab -> Alt+Tab
             (0x51, false) => Some(Action::QuitApp), // Cmd+Q
+        (0x57, false) => Some(Action::CloseWindow), // Cmd+W
+        (0x4D, false) => Some(Action::Minimize), // Cmd+M
             (0x25, _) => Some(Action::LineEdge(0x24)), // Cmd+Left -> Home
             (0x27, _) => Some(Action::LineEdge(0x23)), // Cmd+Right -> End
             (0x33, true) => Some(Action::Screenshot),
@@ -205,6 +209,13 @@ mod imp {
                 send(&[key(VK_LCONTROL.0, true), key(VK_RCONTROL.0, true), key(VK_LMENU.0, false), key(0x09, false), key(0x09, true)]);
             }
             Action::QuitApp => quit_front_app(),
+            Action::CloseWindow => close_front_window(),
+            Action::Minimize => unsafe {
+                let fg = GetForegroundWindow();
+                if !is_shell(fg) {
+                    let _ = ShowWindow(fg, SW_MINIMIZE);
+                }
+            },
             Action::LineEdge(vk) => {
                 // Shift stays as the user holds it, so Cmd+Shift+Left selects to the line start.
                 send(&[key(VK_LCONTROL.0, true), key(VK_RCONTROL.0, true), key(vk, false), key(vk, true), key(VK_LCONTROL.0, false)]);
@@ -219,6 +230,33 @@ mod imp {
                     .arg("shell:AppsFolder\\Microsoft.ScreenSketch_8wekyb3d8bbwe!App")
                     .creation_flags(0x0800_0000)
                     .spawn();
+            }
+        }
+    }
+
+    fn is_shell(h: HWND) -> bool {
+        let mut pid = 0u32;
+        unsafe { GetWindowThreadProcessId(h, Some(&mut pid)) };
+        pid == 0
+            || pid == std::process::id()
+            || matches!(crate::bar::win_impl::class_name(h).as_str(), "Progman" | "WorkerW" | "Shell_TrayWnd")
+    }
+
+    /// Cmd+W: tabbed apps get Ctrl+W (closes the tab, like on the Mac); everything else loses its front window.
+    fn close_front_window() {
+        unsafe {
+            let fg = GetForegroundWindow();
+            if is_shell(fg) {
+                return;
+            }
+            let mut pid = 0u32;
+            GetWindowThreadProcessId(fg, Some(&mut pid));
+            let path = crate::bar::win_impl::process_path(pid).unwrap_or_default().to_lowercase();
+            let tabbed = ["chrome.exe", "msedge.exe", "firefox.exe", "brave.exe", "code.exe", "windowsterminal.exe", "notepad.exe"];
+            if tabbed.iter().any(|t| path.ends_with(t)) {
+                send(&[key(0x57, false), key(0x57, true)]); // Ctrl is still held
+            } else {
+                let _ = PostMessageW(Some(fg), WM_CLOSE, WPARAM(0), LPARAM(0));
             }
         }
     }
