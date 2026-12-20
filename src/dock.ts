@@ -229,6 +229,7 @@ if (inTauri) {
     dock.classList.toggle("dropping", t === "enter" || t === "over");
     if (t === "drop") for (const path of e.payload.paths) void invoke("dock_pin", { path }).catch(() => {});
   });
+  void listen<boolean>("dock-visible", (e) => document.body.classList.toggle("away", !e.payload));
   void listen<Item[]>("dock", (e) => {
     items = e.payload;
     render();

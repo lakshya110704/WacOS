@@ -101,6 +101,8 @@ pub fn dock_move(key: String, index: usize, state: State<'_, Dock>) {
 /// Shows the dock again after the startup splash kept it hidden.
 pub fn reveal(app: &AppHandle) {
     #[cfg(windows)]
+    imp::autohide_once(app.clone());
+    #[cfg(windows)]
     if let Some(win) = app.get_webview_window("dock") {
         imp::reposition(&win);
     }
@@ -354,7 +356,7 @@ mod imp {
     use windows::{
         core::{Interface, BOOL, HSTRING},
         Win32::{
-            Foundation::{HWND, LPARAM, RECT},
+            Foundation::{HWND, LPARAM, POINT, RECT},
             Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED},
             Storage::FileSystem::WIN32_FIND_DATAW,
             System::Registry::{RegGetValueW, HKEY_CURRENT_USER, RRF_RT_REG_BINARY},
@@ -368,10 +370,10 @@ mod imp {
             UI::{
                 Shell::{IShellLinkW, ShellLink},
                 WindowsAndMessaging::{
-                    EnumWindows, GetWindow, GetWindowLongPtrW, GetWindowRect, GetWindowThreadProcessId, IsIconic, IsWindow,
+                    EnumWindows, FindWindowW, GetCursorPos, GetForegroundWindow, GetSystemMetrics, GetWindow, GetWindowLongPtrW, GetWindowRect, GetWindowThreadProcessId, IsIconic, IsWindow,
                     IsWindowVisible, SetForegroundWindow, SetWindowPos, ShowWindow, SystemParametersInfoW,
                     GWL_EXSTYLE, GW_OWNER, HWND_TOPMOST, SPI_GETWORKAREA, SWP_NOACTIVATE, SWP_SHOWWINDOW,
-                    SW_RESTORE, WS_EX_APPWINDOW, WS_EX_TOOLWINDOW,
+                    SM_CXSCREEN, SM_CYSCREEN, SW_HIDE, SW_SHOWNA, SW_RESTORE, WS_EX_APPWINDOW, WS_EX_TOOLWINDOW,
                 },
             },
         },
@@ -625,6 +627,12 @@ mod imp {
             ..Default::default()
         };
         unsafe {
+            // Hide the taskbar windows outright: auto-hide alone still pops the bar up at the bottom edge, where the dock lives.
+            for class in [windows::core::w!("Shell_TrayWnd"), windows::core::w!("Shell_SecondaryTrayWnd")] {
+                if let Ok(h) = FindWindowW(class, None) {
+                    let _ = ShowWindow(h, if on { SW_HIDE } else { SW_SHOWNA });
+                }
+            }
             let state = SHAppBarMessage(4, &mut abd) as isize; // ABM_GETSTATE
             if on {
                 WAS_AUTOHIDE.store(state & 1 != 0, std::sync::atomic::Ordering::Relaxed);
@@ -638,6 +646,99 @@ mod imp {
 
     /// The work area grows when the taskbar hides; move the dock to the new bottom.
     static EXPANDED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    /// The dock is slid away and its window hidden; the cursor at the bottom edge brings it back.
+    static HIDDEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+    /// A game or video covering the whole primary screen. WacOS must not show, move or hide any window then:
+    /// a new topmost window over a fullscreen game makes it minimise.
+    fn fullscreen_front() -> bool {
+        unsafe {
+            let fg = GetForegroundWindow();
+            let mut pid = 0u32;
+            GetWindowThreadProcessId(fg, Some(&mut pid));
+            if pid == 0 || pid == GetCurrentProcessId() || IsIconic(fg).as_bool() {
+                return false;
+            }
+            if matches!(crate::bar::win_impl::class_name(fg).as_str(), "Progman" | "WorkerW" | "Shell_TrayWnd") {
+                return false;
+            }
+            let mut r = RECT::default();
+            GetWindowRect(fg, &mut r).is_ok()
+                && r.left <= 0
+                && r.top <= 0
+                && r.right >= GetSystemMetrics(SM_CXSCREEN)
+                && r.bottom >= GetSystemMetrics(SM_CYSCREEN)
+        }
+    }
+
+    /// Auto-hide like macOS: the dock slides away when the cursor leaves it and returns at the bottom screen edge.
+    pub fn autohide(app: tauri::AppHandle) {
+        use std::sync::atomic::Ordering::Relaxed;
+        use tauri::{Emitter, Manager};
+        std::thread::spawn(move || {
+            let mut away = 0u32;
+            loop {
+                std::thread::sleep(std::time::Duration::from_millis(60));
+                let Some(win) = app.get_webview_window("dock") else { continue };
+                let Ok(raw) = win.hwnd() else { continue };
+                if EXPANDED.load(Relaxed) || crate::splash::covering() {
+                    away = 0;
+                    continue;
+                }
+                let hwnd = HWND(raw.0 as *mut c_void);
+                if fullscreen_front() {
+                    away = 0;
+                    if !HIDDEN.swap(true, Relaxed) {
+                        let _ = app.emit_to("dock", "dock-visible", false);
+                        unsafe {
+                            let _ = ShowWindow(hwnd, SW_HIDE);
+                        }
+                    }
+                    continue;
+                }
+                let (mut p, mut r) = (POINT::default(), RECT::default());
+                unsafe {
+                    // Explorer shows the auto-hidden taskbar again when the cursor reaches the bottom edge; hide it at once.
+                    for class in [windows::core::w!("Shell_TrayWnd"), windows::core::w!("Shell_SecondaryTrayWnd")] {
+                        if let Ok(h) = FindWindowW(class, None) {
+                            if IsWindowVisible(h).as_bool() {
+                                let _ = ShowWindow(h, SW_HIDE);
+                            }
+                        }
+                    }
+                    if GetCursorPos(&mut p).is_err() || GetWindowRect(hwnd, &mut r).is_err() {
+                        continue;
+                    }
+                    let hidden = HIDDEN.load(Relaxed);
+                    let edge = p.y >= GetSystemMetrics(SM_CYSCREEN) - 2;
+                    let over = !hidden && p.x >= r.left - 20 && p.x <= r.right + 20 && p.y >= r.top - 20;
+                    // A native right-click menu leaves the dock; closing the window under it would dismiss it.
+                    let menu = FindWindowW(windows::core::w!("#32768"), None).is_ok();
+                    if edge || over || menu {
+                        away = 0;
+                        if hidden && edge {
+                            HIDDEN.store(false, Relaxed);
+                            reposition(&win);
+                            let _ = app.emit_to("dock", "dock-visible", true);
+                        }
+                    } else if !hidden {
+                        away += 1;
+                        if away >= 8 {
+                            HIDDEN.store(true, Relaxed);
+                            let _ = app.emit_to("dock", "dock-visible", false);
+                            std::thread::sleep(std::time::Duration::from_millis(380));
+                            let _ = ShowWindow(hwnd, SW_HIDE);
+                        }
+                    }
+                }
+            }
+        });
+    }
+
+    pub fn autohide_once(app: tauri::AppHandle) {
+        static ONCE: std::sync::Once = std::sync::Once::new();
+        ONCE.call_once(|| autohide(app));
+    }
 
     pub fn expand(win: &WebviewWindow, on: bool) {
         EXPANDED.store(on, std::sync::atomic::Ordering::Relaxed);
@@ -679,7 +780,10 @@ mod imp {
     /// into a never-activated popup made Windows paint a stray title strip over it after the first click.
     pub fn fit(win: &WebviewWindow, w: f64, h: f64) {
         LAST.store(((w.round() as u64) << 32) | h.round() as u64, std::sync::atomic::Ordering::Relaxed);
-        if EXPANDED.load(std::sync::atomic::Ordering::Relaxed) || crate::splash::covering() {
+        if EXPANDED.load(std::sync::atomic::Ordering::Relaxed)
+            || HIDDEN.load(std::sync::atomic::Ordering::Relaxed)
+            || crate::splash::covering()
+        {
             return;
         }
         let Ok(raw) = win.hwnd() else { return };
@@ -694,7 +798,7 @@ mod imp {
                 return;
             }
             let x = (wa.left + wa.right - pw) / 2;
-            let y = wa.bottom - ph - (8.0 * s).round() as i32;
+                        let y = wa.bottom - ph - (8.0 * s).round() as i32;
             // Re-placing an unchanged window every tick closed the right-click menu the moment it opened.
             let mut cur = RECT::default();
             if GetWindowRect(hwnd, &mut cur).is_ok()

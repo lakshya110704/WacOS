@@ -60,6 +60,9 @@ body.browser { background: linear-gradient(120deg, #3a4a7a, #7a4a6a 60%, #2a2a3a
 .tile.lifted { z-index: 5; transition: none; transform: scale(1.18); filter: brightness(1.2) drop-shadow(0 6px 10px rgba(0, 0, 0, 0.45)); }
 #dock.dropping { box-shadow: inset 0 0 0 2px rgba(10, 132, 255, 0.9), inset 0 1.5px 1px rgba(255, 255, 255, 0.45); }
 /* While a tile is dragged the window covers the screen; the dock stays where it was, at the bottom centre. */
+#dock { transition: transform 360ms cubic-bezier(0.34, 1.2, 0.64, 1), opacity 240ms; }
+body.away #dock { transform: translateY(calc(100% + 24px)); opacity: 0; }
+@media (prefers-reduced-motion: reduce) { #dock { transition: none; } }
 body.expanded { height: 100vh; }
 body.expanded #dock { position: fixed; left: 0; right: 0; bottom: 8px; margin: 0 auto; }
 .slot { width: 34px; height: 34px; }
