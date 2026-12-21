@@ -256,6 +256,12 @@ pub fn restore_taskbar(app: &AppHandle) {
     let _ = app;
 }
 
+/// True while a game or video covers the primary screen (nothing of WacOS may appear then).
+#[cfg(windows)]
+pub(crate) fn fullscreen() -> bool {
+    imp::fullscreen_front()
+}
+
 /// Start the thread that keeps the item list current. Call once from setup.
 pub fn start(app: AppHandle) {
     #[cfg(windows)]
@@ -651,7 +657,7 @@ mod imp {
 
     /// A game or video covering the whole primary screen. WacOS must not show, move or hide any window then:
     /// a new topmost window over a fullscreen game makes it minimise.
-    fn fullscreen_front() -> bool {
+    pub(super) fn fullscreen_front() -> bool {
         unsafe {
             let fg = GetForegroundWindow();
             let mut pid = 0u32;

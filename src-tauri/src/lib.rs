@@ -9,6 +9,7 @@ mod settings;
 mod shot;
 mod splash;
 mod snap;
+mod volume;
 mod web;
 
 use tauri::{
@@ -157,6 +158,7 @@ pub fn run() {
             splash::start(app.handle().clone());
             macmode::start(app.handle().clone());
             movie::start();
+            volume::start(app.handle().clone());
             app.on_menu_event(|app, event| dock::menu_event(app, event.id().as_ref()));
             Ok(())
         })

@@ -84,6 +84,21 @@
         "visible": false
       },
       {
+        "label": "volume",
+        "title": "WacOS Volume",
+        "url": "volume.html",
+        "width": 260,
+        "height": 64,
+        "decorations": false,
+        "transparent": true,
+        "shadow": false,
+        "alwaysOnTop": true,
+        "skipTaskbar": true,
+        "resizable": false,
+        "focus": false,
+        "visible": false
+      },
+      {
         "label": "menu",
         "title": "WacOS Menu",
         "url": "menu.html",

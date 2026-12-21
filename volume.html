@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>WacOS Volume</title>
+  </head>
+  <body>
+    <div id="hud" role="meter" aria-label="Volume" aria-valuemin="0" aria-valuemax="100">
+      <span id="title">Volume</span>
+      <div class="row">
+        <svg viewBox="0 0 24 24" id="speaker">
+          <path class="solid" d="M4 9h3l5-4v14l-5-4H4z" />
+          <path class="wave w1" d="M15.5 9.5a4 4 0 0 1 0 5" />
+          <path class="wave w2" d="M18 7a7.5 7.5 0 0 1 0 10" />
+          <path class="cross" d="m15 9.5 5 5m0-5-5 5" />
+        </svg>
+        <div id="track"><div id="fill"></div></div>
+      </div>
+    </div>
+    <script type="module" src="/src/volume.ts"></script>
+  </body>
+</html>
