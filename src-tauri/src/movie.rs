@@ -108,6 +108,13 @@ pub fn toggle_movie(app: tauri::AppHandle) -> Result<(), String> {
                 let _ = std::fs::remove_file(&file);
                 return Err(e);
             }
+            // Lights off needs administrator rights: a task set up by hand does it (src/bin/lights-off.rs).
+            // Without the task this fails quietly, which only means the lights stay as they are.
+            use std::os::windows::process::CommandExt;
+            let _ = std::process::Command::new("schtasks")
+                .args(["/run", "/tn", "WacOS lights off"])
+                .creation_flags(0x0800_0000)
+                .spawn();
         }
         // Open windows do not all follow a live scale change (the top bar kept its old size), a fresh start does.
         // SAFETY: only this command writes the variable, and the process is about to be replaced.
