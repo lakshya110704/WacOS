@@ -144,6 +144,25 @@ function enableReorder(b: HTMLElement, it: Item) {
   });
 }
 
+/** Room kept above the dock for the name label (part of the window). */
+const HEAD = 32;
+const label = document.createElement("div");
+label.id = "label";
+label.hidden = true;
+document.body.append(label);
+
+/** The app's name in a small bubble centred above its tile, kept inside the window. */
+function showLabel(b: HTMLElement, name: string) {
+  if (b.classList.contains("lifted")) return;
+  label.textContent = name;
+  label.hidden = false;
+  const r = b.getBoundingClientRect();
+  const w = label.offsetWidth;
+  label.style.left = `${Math.max(0, Math.min(r.left + r.width / 2 - w / 2, window.innerWidth - w))}px`;
+  label.style.top = `${dock.getBoundingClientRect().top - label.offsetHeight - 6}px`;
+}
+const hideLabel = () => (label.hidden = true);
+
 function tile(it: Item): HTMLElement {
   const b = document.createElement("button");
   b.className = "tile" + (it.running ? " running" : "") + (it.pinned ? " pinned" : "");
@@ -153,7 +172,10 @@ function tile(it: Item): HTMLElement {
     if (inTauri) void invoke("dock_menu", { key: it.key });
   });
   b.dataset.key = it.key;
-  b.title = it.name;
+  b.setAttribute("aria-label", it.name);
+  b.addEventListener("pointerenter", () => showLabel(b, it.name));
+  b.addEventListener("pointerleave", hideLabel);
+  b.addEventListener("pointerdown", hideLabel);
   const src = icons.get(it.key);
   if (src) {
     const img = document.createElement("img");
@@ -211,6 +233,7 @@ function render() {
     told = true;
     void invoke("splash_done");
   }
+  hideLabel(); // the tile under it is about to be replaced
   flip(() => {
     const trash = tile({ key: "trash", name: "Recycle Bin", pinned: false, running: false });
     dock.replaceChildren(
@@ -229,7 +252,10 @@ if (inTauri) {
     dock.classList.toggle("dropping", t === "enter" || t === "over");
     if (t === "drop") for (const path of e.payload.paths) void invoke("dock_pin", { path }).catch(() => {});
   });
-  void listen<boolean>("dock-visible", (e) => document.body.classList.toggle("away", !e.payload));
+  void listen<boolean>("dock-visible", (e) => {
+    hideLabel();
+    document.body.classList.toggle("away", !e.payload);
+  });
   void listen<Item[]>("dock", (e) => {
     items = e.payload;
     render();
@@ -240,7 +266,7 @@ if (inTauri) {
   });
   // The native window follows the dock's size and keeps itself centred above the taskbar.
   new ResizeObserver(() => {
-    void invoke("dock_fit", { w: dock.offsetWidth, h: dock.offsetHeight });
+    void invoke("dock_fit", { w: dock.offsetWidth, h: dock.offsetHeight + HEAD });
   }).observe(dock);
 } else {
   items = [

@@ -77,27 +77,40 @@ const movie = button(`${ICONS.movie}<span class="switch"></span>`, "Movie mode",
 });
 movie.setAttribute("role", "switch");
 
+let openKind: string | null = null; // the menu that is open: its bar button stays highlighted
+
+function markOpen() {
+  logo.classList.toggle("open", openKind === "logo");
+  appName.classList.toggle("open", openKind === "app");
+  for (const el of statusEl.querySelectorAll<HTMLElement>("[data-menu]")) el.classList.toggle("open", el.dataset.menu === openKind);
+}
+
 function render() {
   appName.textContent = status.app;
   const items: HTMLElement[] = [];
   if (status.deskflow !== null) {
     const el = button(`${ICONS.deskflow(status.deskflow)}<span>${status.deskflow ? "Productivity" : "Gaming"}</span>`, "Mac control", () => inTauri && invoke("toggle_deskflow"));
-    el.title = status.deskflow ? "Mac can control this PC (click for Gaming Mode)" : "Gaming Mode: Mac control off (click to turn on)";
     items.push(el);
   }
   movie.setAttribute("aria-checked", String(status.movie));
-  movie.title = status.movie ? "Movie mode on: 200% scale, screen stays on" : "Movie mode: bigger text for watching from a distance";
   items.push(movie);
-  if (status.bluetooth !== null) items.push(button(ICONS.bluetooth(status.bluetooth), "Bluetooth", (el) => openMenu("bluetooth", el)));
+  if (status.bluetooth !== null) {
+    const bt = button(ICONS.bluetooth(status.bluetooth), "Bluetooth", (el) => openMenu("bluetooth", el));
+    bt.dataset.menu = "bluetooth";
+    items.push(bt);
+  }
   if (status.battery) {
     const b = status.battery;
     items.push(button(`${ICONS.battery(b.percent, b.charging)}<span>${b.percent}%</span>`, "Battery", () => openSetting("ms-settings:batterysaver")));
   }
-  items.push(button(ICONS[status.net === "wifi" ? "wifi" : status.net === "ethernet" ? "ethernet" : "offline"], "Network", (el) =>
+  const net = button(ICONS[status.net === "wifi" ? "wifi" : status.net === "ethernet" ? "ethernet" : "offline"], "Network", (el) =>
     status.net === "ethernet" ? openSetting("ms-settings:network-ethernet") : openMenu("wifi", el),
-  ));
+  );
+  if (status.net !== "ethernet") net.dataset.menu = "wifi";
+  items.push(net);
   items.push(button(ICONS.search, "Search", () => inTauri && invoke("show_launcher")));
   statusEl.replaceChildren(...items, clock);
+  markOpen();
   tick();
 }
 
@@ -105,6 +118,10 @@ tick();
 setInterval(tick, 1000);
 
 if (inTauri) {
+  void listen<string | null>("menu-state", (e) => {
+    openKind = e.payload;
+    markOpen();
+  });
   void listen<Status>("status", (e) => {
     status = e.payload;
     render();

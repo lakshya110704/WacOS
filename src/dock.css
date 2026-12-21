@@ -67,3 +67,18 @@ body.expanded { height: 100vh; }
 body.expanded #dock { position: fixed; left: 0; right: 0; bottom: 8px; margin: 0 auto; }
 .slot { width: 34px; height: 34px; }
 .tile.lifted { position: fixed; z-index: 5; pointer-events: none; }
+body:not(.expanded) #dock { margin-top: 32px; } /* HEAD in dock.ts */
+#label {
+  position: fixed;
+  padding: 3px 10px;
+  border-radius: 7px;
+  background: rgba(40, 40, 52, 0.94);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.22);
+  font-size: 12px;
+  white-space: nowrap;
+  max-width: 100vw;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}
+#label[hidden] { display: none; }

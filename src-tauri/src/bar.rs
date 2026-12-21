@@ -267,6 +267,7 @@ pub fn show_menu(app: AppHandle, state: State<'_, BarState>, kind: String, x: f6
     let px = ((x * scale).round() as i32).min(screen_w - width).max(0);
     let _ = win.set_position(PhysicalPosition::new(px, (BAR_HEIGHT * scale).round() as i32));
     let _ = app.emit_to("menu", "menu-open", menu_items(&kind, &state));
+    let _ = app.emit_to("bar", "menu-state", Some(&kind));
     crate::send_backdrop(&win, MENU_MAX_H);
     let _ = win.show();
     let _ = win.set_focus();
@@ -363,6 +364,7 @@ pub fn start(app: &AppHandle) {
         menu.on_window_event(move |e| {
             if let tauri::WindowEvent::Focused(false) = e {
                 let _ = w.hide();
+                let _ = a.emit_to("bar", "menu-state", None::<String>);
                 let state = a.state::<BarState>();
                 let mut m = state.menu.lock().unwrap();
                 if let Some(k) = m.shown.take() {

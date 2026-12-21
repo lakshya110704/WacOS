@@ -61,8 +61,13 @@ body.browser #bar {
   font: inherit;
   cursor: default;
 }
-button.item:hover {
+button.item:hover,
+button.item.open {
   background: var(--hover);
+}
+button.item:active {
+  background: rgba(255, 255, 255, 0.28);
+  transition: none; /* answers the press at once */
 }
 
 .app {

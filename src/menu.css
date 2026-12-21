@@ -64,3 +64,6 @@ li.sep {
   margin: 6px 8px;
   background: rgba(255, 255, 255, 0.18);
 }
+@media (prefers-reduced-motion: reduce) {
+  #menu { animation: none !important; }
+}
