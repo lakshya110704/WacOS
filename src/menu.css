@@ -53,7 +53,10 @@ li.item {
   padding: 6px 12px;
   border-radius: 7px;
 }
+li.item.toggle { display: flex; align-items: center; justify-content: space-between; font-weight: 600; }
 li.item.active { background: #0a84ff; }
+/* A switch row is not highlighted: the blue would hide the switch's own blue. */
+li.item.toggle.active { background: rgba(255, 255, 255, 0.12); }
 li.item.disabled { opacity: 0.4; }
 li.item.armed { background: #c0392b; }
 li.sep {

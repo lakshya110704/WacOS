@@ -34,6 +34,8 @@ pub struct Status {
     pub bluetooth: Option<bool>,
     /// Whether the Deskflow client runs, so the Mac can control this PC. None when Deskflow is not installed.
     pub deskflow: Option<bool>,
+    /// Movie mode (see movie.rs).
+    pub movie: bool,
 }
 
 #[derive(Default)]
@@ -137,10 +139,12 @@ struct MenuItem {
     danger: bool,
     separator: bool,
     disabled: bool,
+    /// Some: the row is a switch in this position.
+    toggle: Option<bool>,
 }
 
 fn entry(id: &str, label: impl Into<String>) -> MenuItem {
-    MenuItem { id: id.into(), label: label.into(), danger: false, separator: false, disabled: false }
+    MenuItem { id: id.into(), label: label.into(), danger: false, separator: false, disabled: false, toggle: None }
 }
 
 /// Needs a second click because it can lose unsaved work.
@@ -157,14 +161,8 @@ fn radio_menu(kind: &str, state: &BarState) -> Vec<MenuItem> {
     let wifi = kind == "wifi";
     let name = if wifi { "Wi-Fi" } else { "Bluetooth" };
     let on = radio_now(wifi);
-    let mut v = vec![entry(
-        if wifi { "radio-wifi" } else { "radio-bluetooth" },
-        match on {
-            Some(true) => format!("{name}: On (click to turn off)"),
-            Some(false) => format!("{name}: Off (click to turn on)"),
-            None => format!("{name}: not available"),
-        },
-    )];
+    let id = if wifi { "radio-wifi" } else { "radio-bluetooth" };
+    let mut v = vec![MenuItem { toggle: on, disabled: on.is_none(), ..entry(id, name) }];
     if wifi && on == Some(true) {
         let (current, nets) = wifi_networks();
         v.push(separator());
@@ -290,7 +288,8 @@ fn open_address(uri: &str) -> Result<(), String> {
 /// Runs a menu entry. Ids are a fixed set, never command lines.
 #[tauri::command]
 pub fn menu_action(app: AppHandle, state: State<'_, BarState>, id: String) -> Result<(), String> {
-    if let Some(w) = app.get_webview_window("menu") {
+    // A switch stays on screen after it is flipped, like on macOS.
+    if let Some(w) = app.get_webview_window("menu").filter(|_| !id.starts_with("radio-")) {
         let _ = w.hide();
     }
     match id.as_str() {
@@ -417,6 +416,7 @@ fn spawn_threads(app: AppHandle) {
             let df = deskflow_now();
             publish(&app, |s| {
                 s.deskflow = df;
+                s.movie = crate::movie::on();
                 s.battery = battery;
                 s.net = net;
                 s.bluetooth = bt;

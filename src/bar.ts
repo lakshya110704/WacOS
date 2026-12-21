@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import "./bar.css";
+import "./switch.css";
 
 type Status = {
   app: string;
@@ -8,6 +9,7 @@ type Status = {
   net: string; // "wifi" | "ethernet" | "offline"
   bluetooth: boolean | null; // null: no Bluetooth radio
   deskflow: boolean | null; // null: Deskflow not installed
+  movie: boolean;
 };
 
 const inTauri = "__TAURI_INTERNALS__" in window;
@@ -29,6 +31,7 @@ const ICONS = {
     '<svg viewBox="0 0 24 24" class="icon" style="opacity:.5"><path d="M2 9a15 15 0 0 1 20 0M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0M3 3l18 18" /></svg>',
   deskflow: (on: boolean) =>
     `<svg viewBox="0 0 24 24" class="icon" style="opacity:${on ? 1 : 0.45}"><rect x="2" y="7" width="20" height="10" rx="2.5" /><path d="M6 11h.01M10 11h.01M14 11h.01M18 11h.01M7.5 14h9" /></svg>`,
+  movie: '<svg viewBox="0 0 24 24" class="icon"><rect x="3" y="5" width="18" height="14" rx="2.5" /><path d="m10 9 5 3-5 3z" /></svg>',
   search: '<svg viewBox="0 0 24 24" class="icon"><circle cx="10.5" cy="10.5" r="6" /><path d="m15 15 6 6" /></svg>',
   control:
     '<svg viewBox="0 0 24 24" class="icon"><rect x="3" y="4" width="18" height="7" rx="3.5" /><circle class="solid" cx="16.5" cy="7.5" r="2" /><rect x="3" y="13" width="18" height="7" rx="3.5" /><circle class="solid" cx="7.5" cy="16.5" r="2" /></svg>',
@@ -40,7 +43,7 @@ const ICONS = {
 
 logo.innerHTML = ICONS.logo;
 
-let status: Status = { app: "Desktop", battery: null, net: "offline", bluetooth: null, deskflow: null };
+let status: Status = { app: "Desktop", battery: null, net: "offline", bluetooth: null, deskflow: null, movie: false };
 
 function button(html: string, label: string, onClick?: (el: HTMLElement) => void): HTMLElement {
   const el = document.createElement(onClick ? "button" : "div");
@@ -67,6 +70,13 @@ const openMenu = (kind: string, el: HTMLElement) =>
 logo.addEventListener("click", () => openMenu("logo", logo));
 appName.addEventListener("click", () => openMenu("app", appName));
 
+const movie = button(`${ICONS.movie}<span class="switch"></span>`, "Movie mode", () => {
+  const flip = () => movie.setAttribute("aria-checked", String(movie.getAttribute("aria-checked") !== "true"));
+  flip(); // answer the click at once; the scale change takes a moment
+  if (inTauri) invoke("toggle_movie").catch(flip);
+});
+movie.setAttribute("role", "switch");
+
 function render() {
   appName.textContent = status.app;
   const items: HTMLElement[] = [];
@@ -75,6 +85,9 @@ function render() {
     el.title = status.deskflow ? "Mac can control this PC (click for Gaming Mode)" : "Gaming Mode: Mac control off (click to turn on)";
     items.push(el);
   }
+  movie.setAttribute("aria-checked", String(status.movie));
+  movie.title = status.movie ? "Movie mode on: 200% scale, screen stays on" : "Movie mode: bigger text for watching from a distance";
+  items.push(movie);
   if (status.bluetooth !== null) items.push(button(ICONS.bluetooth(status.bluetooth), "Bluetooth", (el) => openMenu("bluetooth", el)));
   if (status.battery) {
     const b = status.battery;
@@ -102,6 +115,6 @@ if (inTauri) {
   });
 } else {
   // Mac browser preview: made-up values.
-  status = { app: "Claude", battery: { percent: 76, charging: true }, net: "wifi", bluetooth: true, deskflow: true };
+  status = { app: "Claude", battery: { percent: 76, charging: true }, net: "wifi", bluetooth: true, deskflow: true, movie: false };
 }
 render();

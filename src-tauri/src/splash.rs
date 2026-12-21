@@ -4,6 +4,9 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::{AppHandle, Manager};
 
+/// Set for a restart that should not greet again (Movie mode).
+pub const QUIET: &str = "WACOS_QUIET";
+
 static READY: AtomicBool = AtomicBool::new(false);
 static CLOSED: AtomicBool = AtomicBool::new(false);
 
@@ -27,6 +30,13 @@ pub fn splash_ready() -> bool {
 /// (SetWindowPos TOPMOST, not un-topping it first: that made the bar flash). They are shown again when it closes.
 /// Call once from setup, after the bar and dock have started.
 pub fn start(app: AppHandle) {
+    if std::env::var_os(QUIET).is_some() {
+        // Already "closed": the thread below goes straight to showing the bar and dock.
+        CLOSED.store(true, Ordering::Relaxed);
+        if let Some(win) = app.get_webview_window("splash") {
+            let _ = win.destroy();
+        }
+    }
     #[cfg(windows)]
     std::thread::spawn(move || {
         use windows::Win32::{

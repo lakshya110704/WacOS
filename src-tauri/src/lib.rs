@@ -4,6 +4,7 @@ mod commands;
 mod dock;
 mod files;
 mod macmode;
+mod movie;
 mod settings;
 mod shot;
 mod splash;
@@ -80,6 +81,7 @@ pub fn run() {
             bar::show_launcher,
             bar::show_menu,
             bar::toggle_deskflow,
+            movie::toggle_movie,
             dock::dock_menu,
             splash::splash_done,
             splash::splash_ready,
@@ -154,6 +156,7 @@ pub fn run() {
             dock::hide_taskbar(app.handle());
             splash::start(app.handle().clone());
             macmode::start(app.handle().clone());
+            movie::start();
             app.on_menu_event(|app, event| dock::menu_event(app, event.id().as_ref()));
             Ok(())
         })
