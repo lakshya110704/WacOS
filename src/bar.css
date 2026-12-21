@@ -41,6 +41,13 @@ body.browser #bar {
   text-shadow: 0 0 3px rgba(0, 0, 0, 0.7);
 }
 
+/* A maximised app: solid black, so the bar and the window read as one screen. */
+body.full #bar {
+  background: #000;
+  box-shadow: none;
+  text-shadow: none;
+}
+
 .side {
   display: flex;
   align-items: center;

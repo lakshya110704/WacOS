@@ -10,6 +10,7 @@ type Status = {
   bluetooth: boolean | null; // null: no Bluetooth radio
   deskflow: boolean | null; // null: Deskflow not installed
   movie: boolean;
+  full: boolean; // the app in front is maximised
 };
 
 const inTauri = "__TAURI_INTERNALS__" in window;
@@ -43,7 +44,7 @@ const ICONS = {
 
 logo.innerHTML = ICONS.logo;
 
-let status: Status = { app: "Desktop", battery: null, net: "offline", bluetooth: null, deskflow: null, movie: false };
+let status: Status = { app: "Desktop", battery: null, net: "offline", bluetooth: null, deskflow: null, movie: false, full: false };
 
 function button(html: string, label: string, onClick?: (el: HTMLElement) => void): HTMLElement {
   const el = document.createElement(onClick ? "button" : "div");
@@ -86,6 +87,7 @@ function markOpen() {
 }
 
 function render() {
+  document.body.classList.toggle("full", status.full);
   appName.textContent = status.app;
   const items: HTMLElement[] = [];
   if (status.deskflow !== null) {
@@ -132,6 +134,6 @@ if (inTauri) {
   });
 } else {
   // Mac browser preview: made-up values.
-  status = { app: "Claude", battery: { percent: 76, charging: true }, net: "wifi", bluetooth: true, deskflow: true, movie: false };
+  status = { app: "Claude", battery: { percent: 76, charging: true }, net: "wifi", bluetooth: true, deskflow: true, movie: false, full: false };
 }
 render();

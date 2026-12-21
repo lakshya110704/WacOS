@@ -36,6 +36,8 @@ pub struct Status {
     pub deskflow: Option<bool>,
     /// Movie mode (see movie.rs).
     pub movie: bool,
+    /// The app in front is maximised: the bar turns solid black, like on macOS.
+    pub full: bool,
 }
 
 #[derive(Default)]
@@ -405,6 +407,12 @@ fn spawn_threads(app: AppHandle) {
                 *a.state::<BarState>().target.lock().unwrap() = front.hwnd;
                 publish(&a, |s| s.app = front.name);
             }
+            // Asked every time: the same window can be maximised or restored while it stays in front.
+            #[cfg(windows)]
+            {
+                let full = a.state::<BarState>().target.lock().unwrap().is_some_and(win_impl::maximised);
+                publish(&a, |s| s.full = full);
+            }
             std::thread::sleep(std::time::Duration::from_millis(300));
         }
     });
@@ -759,6 +767,13 @@ pub(crate) mod win_impl {
             self.by_path.insert(path, name.clone());
             Some(name)
         }
+    }
+
+    /// True when that window is maximised and on screen.
+    pub fn maximised(hwnd: isize) -> bool {
+        let h = HWND(hwnd as *mut c_void);
+        use windows::Win32::UI::WindowsAndMessaging::{IsIconic, IsWindowVisible, IsZoomed};
+        unsafe { IsWindowVisible(h).as_bool() && !IsIconic(h).as_bool() && IsZoomed(h).as_bool() }
     }
 
     /// Minimise (hide) or ask to close the window of the app in front.
