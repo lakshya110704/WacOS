@@ -5,6 +5,7 @@ mod dock;
 mod files;
 mod macmode;
 mod movie;
+mod remote;
 mod settings;
 mod shot;
 mod splash;
@@ -159,6 +160,7 @@ pub fn run() {
             macmode::start(app.handle().clone());
             movie::start();
             volume::start(app.handle().clone());
+            remote::start(app.handle().clone());
             app.on_menu_event(|app, event| dock::menu_event(app, event.id().as_ref()));
             Ok(())
         })

@@ -17,6 +17,13 @@ fn step(cur: f32, up: bool) -> f32 {
     ((cur * 16.0).round() + if up { 1.0 } else { -1.0 }).clamp(0.0, 16.0) / 16.0
 }
 
+/// Mutes or unmutes the default output device.
+pub fn set_mute(muted: bool) {
+    #[cfg(windows)]
+    imp::set_mute(muted);
+    let _ = muted;
+}
+
 #[cfg(windows)]
 mod imp {
     use std::sync::atomic::{AtomicBool, AtomicU8, Ordering::Relaxed};
@@ -85,6 +92,15 @@ mod imp {
         unsafe {
             let all: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)?;
             all.GetDefaultAudioEndpoint(eRender, eConsole)?.Activate(CLSCTX_ALL, None)
+        }
+    }
+
+    pub fn set_mute(muted: bool) {
+        unsafe {
+            let _ = CoInitializeEx(None, COINIT_MULTITHREADED); // already initialised on this thread is fine
+            if let Ok(e) = endpoint() {
+                let _ = e.SetMute(muted, std::ptr::null());
+            }
         }
     }
 
