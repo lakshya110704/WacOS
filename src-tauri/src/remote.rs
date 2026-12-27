@@ -1,7 +1,7 @@
 //! Requests from outside (the Mac's Sleep Focus, over ssh): the file `%APPDATA%\WacOS\request` holds `sleep` or
 //! `wake`. WacOS runs in the desktop session, which ssh cannot reach, so it does the work itself.
-//! sleep: Movie mode off, mute, lights off, lock, monitor off. wake: unmute and lights on (the task `Pixi lights on`,
-//! made by the Pixi project; if it is missing the lights simply stay off).
+//! sleep: Movie mode off, mute, lights off, lock, monitor off. wake: unmute and monitor on; the lights stay off (needed at night
+//! only, the user turns them on).
 //! Windows only.
 
 /// What the request file asks for.
@@ -32,7 +32,7 @@ pub fn start(app: tauri::AppHandle) {
                 Request::Sleep => sleep(&app),
                 Request::Wake => {
                     crate::volume::set_mute(false);
-                    quiet(std::process::Command::new("schtasks").args(["/run", "/tn", "Pixi lights on"]));
+                    wake_monitor();
                 }
             }
         }
@@ -63,6 +63,24 @@ fn sleep(app: &tauri::AppHandle) {
     // SC_MONITORPOWER (0xF170), 2 = off. Any mouse move or key wakes it, to the lock screen.
     unsafe {
         let _ = PostMessageW(Some(HWND_BROADCAST), WM_SYSCOMMAND, WPARAM(0xF170), LPARAM(2));
+    }
+}
+
+/// Monitor on (SC_MONITORPOWER -1), plus a zero-size mouse move and a display-required tick in case it ignores that.
+#[cfg(windows)]
+fn wake_monitor() {
+    use windows::Win32::{
+        Foundation::{LPARAM, WPARAM},
+        System::Power::{SetThreadExecutionState, ES_DISPLAY_REQUIRED},
+        UI::{
+            Input::KeyboardAndMouse::{mouse_event, MOUSEEVENTF_MOVE},
+            WindowsAndMessaging::{PostMessageW, HWND_BROADCAST, WM_SYSCOMMAND},
+        },
+    };
+    unsafe {
+        let _ = PostMessageW(Some(HWND_BROADCAST), WM_SYSCOMMAND, WPARAM(0xF170), LPARAM(-1));
+        mouse_event(MOUSEEVENTF_MOVE, 0, 0, 0, 0);
+        SetThreadExecutionState(ES_DISPLAY_REQUIRED);
     }
 }
 
