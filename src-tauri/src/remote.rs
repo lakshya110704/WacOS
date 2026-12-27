@@ -1,6 +1,6 @@
 //! Requests from outside (the Mac's Sleep Focus, over ssh): the file `%APPDATA%\WacOS\request` holds `sleep` or
 //! `wake`. WacOS runs in the desktop session, which ssh cannot reach, so it does the work itself.
-//! sleep: Movie mode off, mute, lights off, lock, monitor off. wake: unmute and monitor on; the lights stay off (needed at night
+//! sleep: Movie mode off, mute, lights off, monitor off (no lock, so waking needs no PIN). wake: unmute and monitor on; the lights stay off (needed at night
 //! only, the user turns them on).
 //! Windows only.
 
@@ -58,9 +58,7 @@ fn sleep(app: &tauri::AppHandle) {
     }
     crate::volume::set_mute(true);
     quiet(std::process::Command::new("schtasks").args(["/run", "/tn", "WacOS lights off"]));
-    quiet(std::process::Command::new("rundll32.exe").args(["user32.dll,LockWorkStation"]));
-    std::thread::sleep(std::time::Duration::from_millis(700));
-    // SC_MONITORPOWER (0xF170), 2 = off. Any mouse move or key wakes it, to the lock screen.
+    // SC_MONITORPOWER (0xF170), 2 = off. Any mouse move or key wakes it.
     unsafe {
         let _ = PostMessageW(Some(HWND_BROADCAST), WM_SYSCOMMAND, WPARAM(0xF170), LPARAM(2));
     }
