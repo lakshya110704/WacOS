@@ -132,6 +132,14 @@ mod imp {
                 view.SelectAndPositionItems(ids.len() as u32, ids.as_ptr(), Some(at.as_ptr()), SVSI_POSITIONITEM.0 as u32)?;
                 std::thread::sleep(std::time::Duration::from_millis(300));
             }
+            let mut log = format!("grid {}x{} rows {rows} width {width}\n", space.x, space.y);
+            for ((g, path, id), want) in items.iter().zip(&points) {
+                let got = view.GetItemPosition(*id as *const _).unwrap_or_default();
+                log.push_str(&format!("{g} want {},{} got {},{} {path}\n", want.x, want.y, got.x, got.y));
+            }
+            if let Ok(dir) = std::env::var("APPDATA") {
+                let _ = std::fs::write(std::path::Path::new(&dir).join("WacOS").join("desktop-icons.log"), log);
+            }
         }
         for (_, _, id) in items {
             CoTaskMemFree(Some(id as *const c_void));
