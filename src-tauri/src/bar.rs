@@ -527,7 +527,7 @@ pub(crate) mod win_impl {
     use windows::{
         core::{PCWSTR, PWSTR},
         Win32::{
-            Foundation::{CloseHandle, HWND, LPARAM, RECT},
+            Foundation::{CloseHandle, HWND, LPARAM, RECT, LRESULT, WPARAM},
             Storage::FileSystem::{GetFileVersionInfoSizeW, GetFileVersionInfoW, VerQueryValueW},
             System::{
                 Power::{GetSystemPowerStatus, SYSTEM_POWER_STATUS},
@@ -538,7 +538,7 @@ pub(crate) mod win_impl {
                 WinRT::{RoInitialize, RO_INIT_MULTITHREADED},
             },
             UI::{
-                Shell::{SHAppBarMessage, APPBARDATA},
+                Shell::{DefSubclassProc, SetWindowSubclass, SHAppBarMessage, APPBARDATA},
                 WindowsAndMessaging::{
                     GetClassNameW, GetForegroundWindow, GetWindowLongPtrW, GetWindowTextW, GetWindowThreadProcessId,
                     SetWindowLongPtrW, SetWindowPos, IsWindow, PostMessageW, ShowWindow, SW_MINIMIZE, WM_CLOSE, GWL_EXSTYLE, GWL_STYLE, HWND_TOPMOST, SWP_FRAMECHANGED,
@@ -602,11 +602,25 @@ pub(crate) mod win_impl {
         }
     }
 
+    /// Stops Windows painting a classic title strip over the bar ("WacOS Bar" on grey), which it does when the frame
+    /// is told to redraw or change activation, even though the window has no caption.
+    unsafe extern "system" fn no_frame_paint(h: HWND, msg: u32, w: WPARAM, l: LPARAM, _id: usize, _data: usize) -> LRESULT {
+        match msg {
+            0x0086 => LRESULT(1),                   // WM_NCACTIVATE
+            0x0085 | 0x00AE | 0x00AF => LRESULT(0), // WM_NCPAINT and the two undocumented caption draws
+            _ => unsafe { DefSubclassProc(h, msg, w, l) },
+        }
+    }
+
     /// Make the window a plain popup (no caption or border styles, no taskbar entry, never activated) and put it
     /// exactly on `r`. A framed window gets pushed into the shrunken work area, which left the bar 28 px too low.
     /// Placed again a few times because Windows can move a window just after it is shown.
     pub fn place(win: &WebviewWindow, r: RECT) {
         let Some(abd) = appbar_data(win) else { return };
+        // Safe to repeat: the same procedure and id only update the existing hook. Must run on the window's thread.
+        unsafe {
+            let _ = SetWindowSubclass(abd.hWnd, Some(no_frame_paint), 1, 0);
+        }
         let raw = abd.hWnd.0 as usize;
         apply(raw, r);
         std::thread::spawn(move || {
