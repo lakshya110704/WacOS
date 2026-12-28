@@ -84,7 +84,8 @@ mod imp {
         let desktop = windows.FindWindowSW(&empty, &empty, SWC_DESKTOP, &mut hwnd, SWFO_NEEDDISPATCH)?;
         let browser: IShellBrowser = desktop.cast::<IServiceProvider>()?.QueryService(&SID_STopLevelBrowser)?;
         let view: IFolderView = browser.QueryActiveShellView()?.cast()?;
-        if view.GetAutoArrange().0 == 0 {
+        // The raw call: the wrapper folds S_FALSE (off) into Ok.
+        if (Interface::vtable(&view).GetAutoArrange)(view.as_raw()).0 == 0 {
             return Ok(()); // S_OK: Explorer arranges them itself
         }
         let folder: IShellFolder = view.GetFolder()?;
@@ -111,7 +112,7 @@ mod imp {
         items.sort_by_key(|(g, path, _)| (*g, path.rsplit('\\').next().unwrap_or("").to_lowercase()));
 
         let mut space = POINT::default();
-        let _ = view.GetSpacing(Some(&mut space));
+        let _ = view.GetSpacing(&mut space);
         let mut area = RECT::default();
         SystemParametersInfoW(SPI_GETWORKAREA, 0, Some(&mut area as *mut RECT as *mut c_void), Default::default())?;
         if space.x > 0 && space.y > 0 && !items.is_empty() {

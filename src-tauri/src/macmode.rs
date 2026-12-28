@@ -29,7 +29,7 @@ mod imp {
             Input::KeyboardAndMouse::{
                 GetAsyncKeyState, SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYBD_EVENT_FLAGS,
                 KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, VIRTUAL_KEY, VK_CONTROL, VK_LCONTROL, VK_LMENU, VK_RMENU, VK_LSHIFT, VK_LWIN, VK_MENU, VK_RCONTROL,
-                VK_RSHIFT, VK_RWIN, VK_SHIFT,
+                VK_RWIN, VK_SHIFT,
             },
             WindowsAndMessaging::{
                 CallNextHookEx, EnumWindows, GetForegroundWindow, GetMessageW, GetWindowThreadProcessId, IsWindowVisible,
