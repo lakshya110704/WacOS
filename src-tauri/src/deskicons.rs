@@ -34,7 +34,8 @@ mod imp {
     use std::ffi::c_void;
     use windows::core::{Interface, Result};
     use windows::Win32::{
-        Foundation::{HWND, POINT, RECT},
+        Foundation::{POINT, RECT},
+        Graphics::Gdi::{MonitorFromPoint, MONITOR_DEFAULTTOPRIMARY},
         System::{
             Com::{CoCreateInstance, CoInitializeEx, CoTaskMemFree, CoUninitialize, IServiceProvider, CLSCTX_ALL, COINIT_APARTMENTTHREADED},
             Variant::VARIANT,
@@ -44,7 +45,7 @@ mod imp {
                 Common::{ITEMIDLIST, STRRET}, IFolderView, IShellBrowser, IShellFolder, IShellWindows, SID_STopLevelBrowser,
                 ShellWindows, StrRetToBufW, SHGDN_FORPARSING, SVGIO_ALLVIEW, SVSI_POSITIONITEM, SWC_DESKTOP, SWFO_NEEDDISPATCH,
             },
-            HiDpi::GetDpiForWindow,
+            HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI},
             WindowsAndMessaging::{SystemParametersInfoW, SPI_GETWORKAREA},
         },
     };
@@ -115,7 +116,9 @@ mod imp {
         let mut space = POINT::default();
         let _ = view.GetSpacing(&mut space);
         // The spacing comes back unscaled (96 DPI), while positions are real pixels.
-        let dpi = GetDpiForWindow(HWND(hwnd as isize as *mut c_void)).max(96) as i32;
+        let (mut dpi, mut dpi_y) = (96u32, 96u32);
+        let _ = GetDpiForMonitor(MonitorFromPoint(POINT::default(), MONITOR_DEFAULTTOPRIMARY), MDT_EFFECTIVE_DPI, &mut dpi, &mut dpi_y);
+        let dpi = dpi as i32;
         space = POINT { x: space.x * dpi / 96, y: space.y * dpi / 96 };
         let mut area = RECT::default();
         SystemParametersInfoW(SPI_GETWORKAREA, 0, Some(&mut area as *mut RECT as *mut c_void), Default::default())?;
