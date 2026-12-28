@@ -583,13 +583,9 @@ pub(crate) mod win_impl {
         Some(abd.rc)
     }
 
-    /// Make the window a plain popup (no caption or border styles, no taskbar entry, never activated) and put it
-    /// exactly on `r`. A framed window gets pushed into the shrunken work area, which left the bar 28 px too low.
-    /// Placed again a few times because Windows can move a window just after it is shown.
-    pub fn place(win: &WebviewWindow, r: RECT) {
-        let Some(abd) = appbar_data(win) else { return };
-        let hwnd = abd.hWnd;
-        let apply = move || unsafe {
+    fn apply(raw: usize, r: RECT) {
+        let hwnd = HWND(raw as *mut c_void);
+        unsafe {
             SetWindowLongPtrW(hwnd, GWL_STYLE, (WS_POPUP.0 | WS_VISIBLE.0) as isize);
             let ex = GetWindowLongPtrW(hwnd, GWL_EXSTYLE) as u32;
             SetWindowLongPtrW(hwnd, GWL_EXSTYLE, (ex | WS_EX_TOOLWINDOW.0 | WS_EX_NOACTIVATE.0) as isize);
@@ -602,24 +598,21 @@ pub(crate) mod win_impl {
                 r.bottom - r.top,
                 SWP_NOACTIVATE | SWP_FRAMECHANGED | SWP_SHOWWINDOW,
             );
-        };
-        apply();
-        let raw = hwnd.0 as usize;
+        }
+    }
+
+    /// Make the window a plain popup (no caption or border styles, no taskbar entry, never activated) and put it
+    /// exactly on `r`. A framed window gets pushed into the shrunken work area, which left the bar 28 px too low.
+    /// Placed again a few times because Windows can move a window just after it is shown.
+    pub fn place(win: &WebviewWindow, r: RECT) {
+        let Some(abd) = appbar_data(win) else { return };
+        let raw = abd.hWnd.0 as usize;
+        apply(raw, r);
         std::thread::spawn(move || {
-            for ms in [300u64, 700, 1500] {
+            // Styles too, not just position: after a scale change the frame comes back late and paints a title strip.
+            for ms in [300u64, 700, 1500, 3000] {
                 std::thread::sleep(std::time::Duration::from_millis(ms));
-                let hwnd = HWND(raw as *mut c_void);
-                unsafe {
-                    let _ = SetWindowPos(
-                        hwnd,
-                        Some(HWND_TOPMOST),
-                        r.left,
-                        r.top,
-                        r.right - r.left,
-                        r.bottom - r.top,
-                        SWP_NOACTIVATE,
-                    );
-                }
+                apply(raw, r);
             }
         });
     }
