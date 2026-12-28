@@ -1,7 +1,7 @@
 //! Mac-style shortcuts for keys that arrive from the Mac through Deskflow.
 //! Deskflow is set to send the Mac's Cmd key as Ctrl (modifierSuper=ctrl in its config), so Cmd+C, V, X, A and Z
 //! already work as copy, paste, cut, select all and undo. A low-level keyboard hook adds what Windows has no
-//! Ctrl shortcut for: Cmd+Space (launcher), Cmd+Tab (app switcher), Cmd+Q (quit the front app), Cmd+Shift+3 (full screenshot), 4 (region) and 5 (Snipping Tool). Screenshots are saved and get a thumbnail (shot.rs).
+//! Ctrl shortcut for: Cmd+Space (launcher), Cmd+Tab (app switcher), Cmd+Q (quit the front app), Cmd+Option+3 (full screenshot), 4 (region) and 5 (Snipping Tool). Screenshots are saved and get a thumbnail (shot.rs).
 //! Only keys Deskflow injected are touched; the PC's own keyboard keeps its normal shortcuts (Alt+Space).
 //! Windows only.
 
@@ -124,6 +124,15 @@ mod imp {
         if vk == 0x08 && down(VK_MENU) && !down(VK_CONTROL) && !down(VK_LWIN) && !down(VK_RWIN) {
             return Some(Action::WordDelete);
         }
+        // Cmd+Option+3/4/5: screenshots. Cmd+Shift+3/4/5 stay with the Mac.
+        if down(VK_CONTROL) && down(VK_MENU) && !down(VK_SHIFT) && !down(VK_LWIN) && !down(VK_RWIN) {
+            return match vk {
+                0x33 => Some(Action::Screenshot),
+                0x34 => Some(Action::Region),
+                0x35 => Some(Action::SnippingTool),
+                _ => None,
+            };
+        }
         if !down(VK_CONTROL) || down(VK_MENU) || down(VK_LWIN) || down(VK_RWIN) {
             return None;
         }
@@ -136,9 +145,6 @@ mod imp {
         (0x4D, false) => Some(Action::Minimize), // Cmd+M
             (0x25, _) => Some(Action::LineEdge(0x24)), // Cmd+Left -> Home
             (0x27, _) => Some(Action::LineEdge(0x23)), // Cmd+Right -> End
-            (0x33, true) => Some(Action::Screenshot),
-            (0x34, true) => Some(Action::Region),
-            (0x35, true) => Some(Action::SnippingTool),
             _ => None,
         }
     }
@@ -184,8 +190,8 @@ mod imp {
                 }
             }
             Action::Region => {
-                // Let go of Ctrl and Shift first, or Windows sees Ctrl+Shift+Win+S.
-                send(&[key(VK_LCONTROL.0, true), key(VK_RCONTROL.0, true), key(VK_LSHIFT.0, true), key(VK_RSHIFT.0, true)]);
+                // Let go of Ctrl and Alt first, or Windows sees Ctrl+Alt+Win+Shift+S.
+                send(&[key(VK_LCONTROL.0, true), key(VK_RCONTROL.0, true), key(VK_LMENU.0, true), key(VK_RMENU.0, true)]);
                 let seq = crate::shot::clipboard_seq();
                 // Win+Shift+S: pick a region; the result lands on the clipboard and we show its thumbnail.
                 send(&[
