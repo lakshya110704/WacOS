@@ -428,6 +428,7 @@ fn spawn_threads(app: AppHandle) {
                         }
                         crate::dock::refit(&b);
                     });
+                    crate::deskicons::arrange_soon();
                 }
             }
             if let Some(front) = names.front_app() {

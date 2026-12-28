@@ -1,6 +1,7 @@
 mod apps;
 mod bar;
 mod commands;
+mod deskicons;
 mod dock;
 mod files;
 mod macmode;
@@ -156,6 +157,7 @@ pub fn run() {
                 .build(app)?;
 
             bar::start(app.handle());
+            deskicons::arrange_soon();
             dock::start(app.handle().clone());
             dock::hide_taskbar(app.handle());
             splash::start(app.handle().clone());
