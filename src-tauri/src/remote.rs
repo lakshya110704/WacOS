@@ -1,7 +1,7 @@
-//! Requests from outside (the Mac's Sleep Focus, over ssh): the file `%APPDATA%\WacOS\request` holds `sleep` or
-//! `wake`. WacOS runs in the desktop session, which ssh cannot reach, so it does the work itself.
+//! Requests from outside (the Mac's Sleep Focus over ssh, Pixi on this PC): the file `%APPDATA%\WacOS\request` holds
+//! `sleep`, `wake` or `movie`. WacOS runs in the desktop session, which ssh cannot reach, so it does the work itself.
 //! sleep: Movie mode off, mute, lights off, monitor off (no lock, so waking needs no PIN). wake: unmute and monitor on; the lights stay off (needed at night
-//! only, the user turns them on).
+//! only, the user turns them on). movie: Movie mode on (left alone if it already is).
 //! Windows only.
 
 /// What the request file asks for.
@@ -9,12 +9,14 @@
 enum Request {
     Sleep,
     Wake,
+    Movie,
 }
 
 fn parse(text: &str) -> Option<Request> {
     match text.trim() {
         "sleep" => Some(Request::Sleep),
         "wake" => Some(Request::Wake),
+        "movie" => Some(Request::Movie),
         _ => None,
     }
 }
@@ -33,6 +35,11 @@ pub fn start(app: tauri::AppHandle) {
                 Request::Wake => {
                     crate::volume::set_mute(false);
                     wake_monitor();
+                }
+                Request::Movie => {
+                    if !crate::movie::on() {
+                        let _ = crate::movie::toggle_movie(app.clone());
+                    }
                 }
             }
         }
@@ -90,6 +97,7 @@ mod tests {
     fn reads_only_known_requests() {
         assert_eq!(parse("sleep \r\n"), Some(Request::Sleep));
         assert_eq!(parse("wake"), Some(Request::Wake));
+        assert_eq!(parse("movie"), Some(Request::Movie));
         assert_eq!(parse(""), None);
         assert_eq!(parse("reboot"), None);
     }
