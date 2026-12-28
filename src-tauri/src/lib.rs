@@ -29,7 +29,9 @@ fn place(win: &WebviewWindow) {
         .or_else(|| win.primary_monitor().ok().flatten());
     if let (Some(m), Ok(size)) = (monitor, win.outer_size()) {
         let (pos, dim) = (m.position(), m.size());
-        let x = pos.x + (dim.width as i32 - size.width as i32) / 2;
+        // Width for this monitor's scale: the window's own size can be stale right after a scale change.
+        let width = (size.width as f64 / win.scale_factor().unwrap_or(1.0) * m.scale_factor()).round() as i32;
+        let x = pos.x + (dim.width as i32 - width) / 2;
         let y = pos.y + (dim.height as f64 * 0.22) as i32;
         let _ = win.set_position(PhysicalPosition::new(x, y));
     }

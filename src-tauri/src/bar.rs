@@ -571,8 +571,8 @@ pub(crate) mod win_impl {
     pub fn dock(win: &WebviewWindow) -> Option<RECT> {
         let mut abd = appbar_data(win)?;
         let m = win.primary_monitor().ok().flatten()?;
-        let scale = win.scale_factor().unwrap_or(1.0);
-        let h = (BAR_HEIGHT * scale).round() as i32;
+        // The monitor's scale, not the window's: the window's lags behind right after a scale change.
+        let h = (BAR_HEIGHT * m.scale_factor()).round() as i32;
         let (pos, size) = (m.position(), m.size());
         abd.rc = RECT { left: pos.x, top: pos.y, right: pos.x + size.width as i32, bottom: pos.y + h };
         unsafe {
