@@ -397,12 +397,39 @@ fn publish(app: &AppHandle, change: impl FnOnce(&mut Status)) {
     }
 }
 
+/// Primary monitor's position, size and scale.
+#[cfg(windows)]
+fn screen_of(app: &AppHandle) -> Option<(i32, i32, u32, u32, u64)> {
+    let m = app.primary_monitor().ok().flatten()?;
+    let (p, s) = (m.position(), m.size());
+    Some((p.x, p.y, s.width, s.height, m.scale_factor().to_bits()))
+}
+
 fn spawn_threads(app: AppHandle) {
     // Fast loop: which app is in front (cheap, so 3 checks a second).
     let a = app.clone();
     std::thread::spawn(move || {
         let mut names = win_names();
+        #[cfg(windows)]
+        let mut screen = screen_of(&a);
         loop {
+            // Resolution or scale changed (remote session, monitor settings): the bar and dock were sized for the old one.
+            #[cfg(windows)]
+            {
+                let now = screen_of(&a);
+                if now.is_some() && now != screen {
+                    screen = now;
+                    let b = a.clone();
+                    let _ = a.run_on_main_thread(move || {
+                        if let Some(win) = b.get_webview_window("bar") {
+                            if let Some(rect) = win_impl::dock(&win) {
+                                win_impl::place(&win, rect);
+                            }
+                        }
+                        crate::dock::refit(&b);
+                    });
+                }
+            }
             if let Some(front) = names.front_app() {
                 *a.state::<BarState>().target.lock().unwrap() = front.hwnd;
                 publish(&a, |s| s.app = front.name);

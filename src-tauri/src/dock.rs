@@ -229,6 +229,14 @@ pub fn empty_trash() -> Result<(), String> {
 }
 
 /// The page reports its size; the window follows it and sits centred just above the taskbar.
+/// Put the dock back where it belongs after the screen changes size or scale.
+#[cfg(windows)]
+pub fn refit(app: &AppHandle) {
+    if let Some(win) = app.get_webview_window("dock") {
+        imp::reposition(&win);
+    }
+}
+
 #[tauri::command]
 pub fn dock_fit(app: AppHandle, w: f64, h: f64) {
     #[cfg(windows)]
