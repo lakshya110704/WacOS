@@ -125,7 +125,13 @@ mod imp {
                 .map(|(col, row)| POINT { x: width - (col as i32 + 1) * space.x, y: row as i32 * space.y })
                 .collect();
             let ids: Vec<*const ITEMIDLIST> = items.iter().map(|(_, _, id)| *id as *const _).collect();
-            view.SelectAndPositionItems(ids.len() as u32, ids.as_ptr(), Some(points.as_ptr()), SVSI_POSITIONITEM.0 as u32)?;
+            // Park everything on the left first: Explorer bumps an icon aside when its target cell is still taken.
+            let parked: Vec<POINT> =
+                (0..ids.len()).map(|i| POINT { x: (i / rows) as i32 * space.x, y: (i % rows) as i32 * space.y }).collect();
+            for at in [&parked, &points] {
+                view.SelectAndPositionItems(ids.len() as u32, ids.as_ptr(), Some(at.as_ptr()), SVSI_POSITIONITEM.0 as u32)?;
+                std::thread::sleep(std::time::Duration::from_millis(300));
+            }
         }
         for (_, _, id) in items {
             CoTaskMemFree(Some(id as *const c_void));
