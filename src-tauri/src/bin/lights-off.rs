@@ -1,7 +1,8 @@
 //! Turns the MSI motherboard lighting off. Installed by hand into an admin-only folder (C:\ProgramData\WacOS, next to
 //! MSI's MysticLight_SDK_x64.dll) and run as administrator by the task "WacOS lights off", which Movie mode starts.
 //! Native on purpose: a script or .NET program run elevated can be hijacked through the user's environment.
-//! It takes no arguments and does nothing else. Exit code: 0 = off, otherwise the step or SDK status that failed.
+//! If MSI's services are stuck (seen as status -3) it restarts them and tries once more in a fresh process.
+//! Its only argument, `retry`, marks that second try. Exit code: 0 = off, otherwise the step or SDK status that failed.
 #![windows_subsystem = "windows"]
 
 #[cfg(windows)]
@@ -28,7 +29,26 @@ fn main() {
             e => e,
         }
     };
+    if code != 0 && std::env::args().nth(1).as_deref() != Some("retry") {
+        std::process::exit(restart_and_retry().unwrap_or(code))
+    }
     std::process::exit(code)
+}
+
+/// Fixed paths and names only: this runs elevated.
+#[cfg(windows)]
+fn restart_and_retry() -> Option<i32> {
+    use std::os::windows::process::CommandExt;
+    const NO_WINDOW: u32 = 0x0800_0000;
+    let net = |verb, service| {
+        let _ = std::process::Command::new(r"C:\Windows\System32\net.exe").args([verb, service]).creation_flags(NO_WINDOW).status();
+    };
+    net("stop", "Mystic_Light_Service");
+    net("stop", "LightKeeperService");
+    net("start", "LightKeeperService");
+    net("start", "Mystic_Light_Service");
+    std::thread::sleep(std::time::Duration::from_secs(15));
+    std::process::Command::new(std::env::current_exe().ok()?).arg("retry").status().ok()?.code()
 }
 
 #[cfg(not(windows))]
